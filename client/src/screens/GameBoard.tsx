@@ -68,12 +68,12 @@ export function GameBoard({
   const [clueErrors, setClueErrors] = useState<(string | null)[]>([null, null]);
   const [guessInput, setGuessInput] = useState('');
 
-  // Reset inputs when a new round starts
+  // Reset inputs when a new round or refill attempt starts
   useEffect(() => {
     setClueInputs(['', '']);
     setClueErrors([null, null]);
     setGuessInput('');
-  }, [round?.roundNumber, round?.reclueUsed]);
+  }, [round?.roundNumber, round?.refillRound, round?.reclueUsed]);
 
   const translateErr = (code?: string) => {
     if (!code) return null;
@@ -236,6 +236,19 @@ export function GameBoard({
   const mySubmittedSlots = new Map(
     round.clues.filter((c) => c.playerId === room.youId).map((c) => [c.slotIndex, c.rawText])
   );
+  const isRefillMode = round.pendingRefillSlots.length > 0;
+  const myPendingSlots = round.pendingRefillSlots
+    .filter((s) => s.playerId === room.youId)
+    .map((s) => s.slotIndex);
+  const needsMyRefill = isRefillMode && myPendingSlots.length > 0;
+  const burntUniqueWords = Array.from(
+    new Set(round.previousBashedClues.map((c) => c.rawText).filter(Boolean) as string[])
+  );
+  const hasCurrentRoundCrashes = round.clues.some((c) => c.status !== 'VALID');
+  const willTriggerRefill =
+    room.settings.replaceBashedClues &&
+    hasCurrentRoundCrashes &&
+    round.refillRound < room.settings.maxBashRefills;
   const isMeReadyInReview = round.reviewReadyIds.includes(room.youId);
 
   const closeGuessCandidate =
@@ -304,9 +317,16 @@ export function GameBoard({
               <div className="w-16 h-16 mx-auto rounded-2xl bg-amberpop border-2 border-ink shadow-card-sm flex items-center justify-center">
                 <HelpCircle className="w-9 h-9 text-ink" />
               </div>
-              <h2 className="text-2xl sm:text-3xl font-black">{t.guesserWaitingTitle}</h2>
+              <h2 className="text-2xl sm:text-3xl font-black">
+                {t.guesserWaitingTitle}
+                {isRefillMode && (
+                  <span className="ms-2 inline-block text-sm px-2.5 py-0.5 rounded-full bg-bash text-white border border-ink align-middle">
+                    {t.refillAttempt} #{round.refillRound}
+                  </span>
+                )}
+              </h2>
               <p className="text-stone-700 font-semibold max-w-md mx-auto">
-                {t.guesserWaitingDesc}
+                {isRefillMode ? t.refillGuesserDesc : t.guesserWaitingDesc}
               </p>
 
               <div className="pt-2 flex flex-wrap justify-center gap-2">
@@ -351,83 +371,170 @@ export function GameBoard({
                 </div>
               </motion.div>
 
-              {/* Clue Submission Form(s) */}
-              <div className="bw-card p-5 sm:p-6 space-y-4">
-                <h3 className="text-base sm:text-lg font-black">
-                  {round.cluesPerGiver > 1 ? t.writeTwoCluesPrompt : t.writeCluePrompt}
-                </h3>
-
-                <div className="space-y-4">
-                  {Array.from({ length: round.cluesPerGiver }).map((_, slotIdx) => {
-                    const submittedVal = mySubmittedSlots.get(slotIdx);
-                    return (
-                      <form
-                        key={slotIdx}
-                        onSubmit={(e) => handleClueSubmit(slotIdx, e)}
-                        className="space-y-2"
-                      >
-                        {round.cluesPerGiver > 1 && (
-                          <label className="text-xs font-extrabold text-stone-600">
-                            {t.clueSlot} #{slotIdx + 1}
-                          </label>
-                        )}
-                        <div className="flex flex-col sm:flex-row gap-2.5">
-                          <input
-                            type="text"
-                            value={clueInputs[slotIdx] ?? ''}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setClueInputs((prev) => {
-                                const next = [...prev];
-                                next[slotIdx] = val;
-                                return next;
-                              });
-                            }}
-                            placeholder={submittedVal || t.cluePlaceholder}
-                            className="bw-input text-lg flex-1"
-                            autoComplete="off"
-                          />
-                          <button type="submit" className="bw-btn-mint px-6 py-3 shrink-0">
-                            <Send className="w-4 h-4" />
-                            {t.submitClue}
-                          </button>
-                        </div>
-
-                        {clueErrors[slotIdx] && (
-                          <p className="text-xs font-extrabold text-bash flex items-center gap-1">
-                            <Zap className="w-3.5 h-3.5" /> {clueErrors[slotIdx]}
-                          </p>
-                        )}
-
-                        {submittedVal && !clueErrors[slotIdx] && (
-                          <p className="text-xs font-extrabold text-emerald-700 flex items-center gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            {t.clueSubmitted}: <span className="underline">{submittedVal}</span>
-                          </p>
-                        )}
-                      </form>
-                    );
-                  })}
-                </div>
-
-                {/* Live team progress */}
-                <div className="pt-3 border-t-2 border-stone-100 flex flex-wrap gap-2">
-                  {activeGivers.map((g) => {
-                    const count = round.submissionProgress[g.id] ?? 0;
-                    const done = count >= round.cluesPerGiver;
-                    return (
+              {/* Clue Submission Form(s) — or Locked Surviving View during Refill */}
+              {isRefillMode && !needsMyRefill ? (
+                <div className="bw-card p-6 bg-emerald-50 space-y-4 text-center">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-mint text-white border-2 border-ink text-xs font-black">
+                    <CheckCircle2 className="w-4 h-4" />
+                    {t.refillAttempt} #{round.refillRound}
+                  </div>
+                  <h3 className="text-xl font-black text-emerald-950">{t.refillSavedTitle}</h3>
+                  <p className="text-sm font-semibold text-emerald-900 max-w-md mx-auto">
+                    {t.refillSavedDesc}
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {Array.from(mySubmittedSlots.entries()).map(([slot, val]) => (
                       <span
-                        key={g.id}
-                        className={`bw-pill ${
-                          done ? 'bg-emerald-100 text-emerald-950' : 'bg-paper text-stone-500'
-                        }`}
+                        key={slot}
+                        className="px-4 py-2 rounded-xl bg-white border-2 border-ink shadow-card-sm font-black text-lg"
                       >
-                        {g.avatarEmoji} {g.name}: {done ? t.submittedStatus : t.writingStatus}
+                        {val} ✅
                       </span>
-                    );
-                  })}
+                    ))}
+                  </div>
+                  <div className="pt-3 border-t-2 border-emerald-200 flex flex-wrap justify-center gap-2">
+                    {activeGivers.map((g) => {
+                      const count = round.submissionProgress[g.id] ?? 0;
+                      const done = count >= round.cluesPerGiver;
+                      return (
+                        <span
+                          key={g.id}
+                          className={`bw-pill ${
+                            done ? 'bg-emerald-200 text-emerald-950' : 'bg-amber-100 text-amber-950'
+                          }`}
+                        >
+                          {g.avatarEmoji} {g.name}: {done ? t.lockedClueBadge : t.writingStatus}
+                        </span>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className={`bw-card p-5 sm:p-6 space-y-4 ${needsMyRefill ? 'bg-red-50/50' : ''}`}>
+                  {needsMyRefill ? (
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="bw-pill bg-bash text-white">
+                          {t.refillAttempt} #{round.refillRound}
+                        </span>
+                        <h3 className="text-base sm:text-lg font-black text-red-950">
+                          {t.refillTitle}
+                        </h3>
+                      </div>
+                      <p className="text-xs sm:text-sm font-semibold text-stone-700">
+                        {t.refillSubtitle}
+                      </p>
+                      {burntUniqueWords.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                          <span className="text-xs font-extrabold text-bash">
+                            {t.burntWordsLabel}
+                          </span>
+                          {burntUniqueWords.map((w) => (
+                            <span
+                              key={w}
+                              className="text-xs font-black px-2 py-0.5 rounded-lg bg-red-100 text-red-900 border border-bash line-through"
+                            >
+                              {w}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <h3 className="text-base sm:text-lg font-black">
+                      {round.cluesPerGiver > 1 ? t.writeTwoCluesPrompt : t.writeCluePrompt}
+                    </h3>
+                  )}
+
+                  <div className="space-y-4">
+                    {Array.from({ length: round.cluesPerGiver }).map((_, slotIdx) => {
+                      const submittedVal = mySubmittedSlots.get(slotIdx);
+                      const isLockedSlot = isRefillMode && !myPendingSlots.includes(slotIdx);
+
+                      if (isLockedSlot) {
+                        return (
+                          <div
+                            key={slotIdx}
+                            className="p-3 rounded-xl bg-emerald-50 border-2 border-mint flex items-center justify-between"
+                          >
+                            <span className="text-xs font-extrabold text-emerald-900">
+                              {t.clueSlot} #{slotIdx + 1}:{' '}
+                              <span className="text-base font-black">{submittedVal}</span>
+                            </span>
+                            <span className="bw-pill bg-mint text-white">{t.lockedClueBadge}</span>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <form
+                          key={slotIdx}
+                          onSubmit={(e) => handleClueSubmit(slotIdx, e)}
+                          className="space-y-2"
+                        >
+                          {round.cluesPerGiver > 1 && (
+                            <label className="text-xs font-extrabold text-stone-600">
+                              {t.clueSlot} #{slotIdx + 1}
+                            </label>
+                          )}
+                          <div className="flex flex-col sm:flex-row gap-2.5">
+                            <input
+                              type="text"
+                              value={clueInputs[slotIdx] ?? ''}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setClueInputs((prev) => {
+                                  const next = [...prev];
+                                  next[slotIdx] = val;
+                                  return next;
+                                });
+                              }}
+                              placeholder={submittedVal || t.cluePlaceholder}
+                              className="bw-input text-lg flex-1"
+                              autoComplete="off"
+                            />
+                            <button type="submit" className="bw-btn-mint px-6 py-3 shrink-0">
+                              <Send className="w-4 h-4" />
+                              {t.submitClue}
+                            </button>
+                          </div>
+
+                          {clueErrors[slotIdx] && (
+                            <p className="text-xs font-extrabold text-bash flex items-center gap-1">
+                              <Zap className="w-3.5 h-3.5" /> {clueErrors[slotIdx]}
+                            </p>
+                          )}
+
+                          {submittedVal && !clueErrors[slotIdx] && (
+                            <p className="text-xs font-extrabold text-emerald-700 flex items-center gap-1">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              {t.clueSubmitted}: <span className="underline">{submittedVal}</span>
+                            </p>
+                          )}
+                        </form>
+                      );
+                    })}
+                  </div>
+
+                  {/* Live team progress */}
+                  <div className="pt-3 border-t-2 border-stone-100 flex flex-wrap gap-2">
+                    {activeGivers.map((g) => {
+                      const count = round.submissionProgress[g.id] ?? 0;
+                      const done = count >= round.cluesPerGiver;
+                      return (
+                        <span
+                          key={g.id}
+                          className={`bw-pill ${
+                            done ? 'bg-emerald-100 text-emerald-950' : 'bg-paper text-stone-500'
+                          }`}
+                        >
+                          {g.avatarEmoji} {g.name}: {done ? t.submittedStatus : t.writingStatus}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>
@@ -471,11 +578,21 @@ export function GameBoard({
                 <button
                   type="button"
                   onClick={onMarkReviewReady}
-                  className={isMeReadyInReview ? 'bw-btn-mint shrink-0' : 'bw-btn-primary shrink-0'}
+                  className={
+                    isMeReadyInReview
+                      ? 'bw-btn-mint shrink-0'
+                      : willTriggerRefill
+                      ? 'bw-btn-amber shrink-0'
+                      : 'bw-btn-primary shrink-0'
+                  }
                 >
                   <Check className="w-4 h-4" />
-                  {isMeReadyInReview ? t.waitingOthersReady : t.readyToReveal} (
-                  {round.reviewReadyIds.length}/{activeGivers.length})
+                  {isMeReadyInReview
+                    ? t.waitingOthersReady
+                    : willTriggerRefill
+                    ? t.readyToRefill
+                    : t.readyToReveal}{' '}
+                  ({round.reviewReadyIds.length}/{activeGivers.length})
                 </button>
               </div>
 
@@ -659,7 +776,7 @@ export function GameBoard({
           </motion.div>
 
           {/* Reveal ALL Clues including BASHED ones! */}
-          <div className="space-y-3">
+          <div className="space-y-4">
             <h3 className="text-base font-black">{t.allCluesReveal}</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {round.clues.map((clue) => (
@@ -673,6 +790,24 @@ export function GameBoard({
                 />
               ))}
             </div>
+
+            {round.previousBashedClues.length > 0 && (
+              <div className="space-y-2.5 pt-2">
+                <h4 className="text-sm font-black text-bash">{t.replacedBashedSection}</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {round.previousBashedClues.map((clue) => (
+                    <ClueCard
+                      key={clue.id}
+                      clue={clue}
+                      author={playerMap.get(clue.playerId)}
+                      locale={locale}
+                      youId={room.youId}
+                      showAuthor={true}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

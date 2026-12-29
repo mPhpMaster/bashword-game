@@ -31,7 +31,8 @@ function containsVariant(a: string, b: string): boolean {
 export function validateSingleClue(
   rawInput: string,
   secretWord: WordEntry,
-  existingOwnNormalizedKeys: string[] = []
+  existingOwnNormalizedKeys: string[] = [],
+  bannedNormalizedKeys: string[] = []
 ): ClueValidationResult {
   const cleanedText = rawInput.normalize('NFKC').trim();
 
@@ -107,6 +108,16 @@ export function validateSingleClue(
     return {
       ok: false,
       errorCode: 'DUPLICATE_OWN_SLOT',
+      cleanedText,
+      normalizedKey,
+    };
+  }
+
+  // During a replacement refill round, cannot reuse a word that already crashed/failed
+  if (bannedNormalizedKeys.includes(normalizedKey)) {
+    return {
+      ok: false,
+      errorCode: 'ALREADY_BASHED_WORD',
       cleanedText,
       normalizedKey,
     };

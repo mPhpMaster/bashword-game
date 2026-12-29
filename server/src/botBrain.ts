@@ -294,7 +294,8 @@ const CATEGORY_CLUES_EN: Record<string, string[]> = {
 export function pickBotClue(
   secretWord: WordEntry,
   personality: BotPersonality,
-  ownAlreadyUsedKeys: string[] = []
+  ownAlreadyUsedKeys: string[] = [],
+  bannedNormalizedKeys: string[] = []
 ): string {
   const directPool = CLUE_BANK[secretWord.word] ?? [];
   const fallbackMap = secretWord.lang === 'ar' ? CATEGORY_CLUES_AR : CATEGORY_CLUES_EN;
@@ -304,9 +305,9 @@ export function pickBotClue(
 
   const combined = [...directPool, ...fallbackPool];
 
-  // Filter strictly through Bashword's real rule validator
+  // Filter strictly through Bashword's real rule validator (and never reuse already-bashed words!)
   const validCandidates = combined.filter((word) => {
-    const res = validateSingleClue(word, secretWord, ownAlreadyUsedKeys);
+    const res = validateSingleClue(word, secretWord, ownAlreadyUsedKeys, bannedNormalizedKeys);
     return res.ok;
   });
 

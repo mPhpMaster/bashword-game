@@ -101,10 +101,30 @@ export function projectRoomState(
     }
 
     const validCount = r.clues.filter((c) => c.status === 'VALID').length;
-    const bashedCount = r.clues.filter(
+    const currentBashed = r.clues.filter(
       (c) => c.status === 'AUTO_BASHED' || c.status === 'MANUAL_BASHED'
     ).length;
-    const invalidCount = r.clues.filter((c) => c.status === 'INVALID_RULE').length;
+    const prevBashed = r.previousBashedClues.filter(
+      (c) => c.status === 'AUTO_BASHED' || c.status === 'MANUAL_BASHED'
+    ).length;
+    const bashedCount = currentBashed + prevBashed;
+    const invalidCount =
+      r.clues.filter((c) => c.status === 'INVALID_RULE').length +
+      r.previousBashedClues.filter((c) => c.status === 'INVALID_RULE').length;
+
+    const projectedPreviousBashed: ProjectedClue[] =
+      isGuesser && !isRevealed
+        ? []
+        : r.previousBashedClues.map((c) => ({
+            id: c.id,
+            playerId: c.playerId,
+            slotIndex: c.slotIndex,
+            rawText: c.rawText,
+            status: c.status,
+            bashGroupId: c.bashGroupId,
+            warnings: [],
+            flagVotes: { ...c.flagVotes },
+          }));
 
     let projectedClues: ProjectedClue[] = [];
 
@@ -190,6 +210,9 @@ export function projectRoomState(
       cluesPerGiver: r.cluesPerGiver,
       submissionProgress,
       clues: projectedClues,
+      previousBashedClues: projectedPreviousBashed,
+      refillRound: r.refillRound,
+      pendingRefillSlots: r.pendingRefillSlots.map((s) => ({ ...s })),
       bashedCount,
       invalidCount,
       validCount,

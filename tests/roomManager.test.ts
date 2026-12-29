@@ -27,8 +27,11 @@ describe('RoomManager State Machine & Anti-Cheat Projector', () => {
     const p2 = j2.player;
     const p3 = j3.player;
 
-    // Disable 2-clues mode for cleaner 1-clue test
-    mgr.updateSettings(room.code, p1.id, { allowTwoCluesForThreePlayers: false });
+    // Disable 2-clues & refill mode for strict classic all-bashed anti-cheat test
+    mgr.updateSettings(room.code, p1.id, {
+      allowTwoCluesForThreePlayers: false,
+      replaceBashedClues: false,
+    });
     const startRes = mgr.startGame(room.code, p1.id);
     expect(startRes.ok).toBe(true);
     expect(room.phase).toBe('CLUE_SUBMISSION');
@@ -101,7 +104,11 @@ describe('RoomManager State Machine & Anti-Cheat Projector', () => {
     const j3 = mgr.joinRoom({ roomCode: room.code, socketId: 's3', playerName: 'C' });
     if (!j2.ok || !j3.ok) throw new Error('join failed');
 
-    mgr.updateSettings(room.code, p1.id, { totalRounds: 3, allowTwoCluesForThreePlayers: true });
+    mgr.updateSettings(room.code, p1.id, {
+      totalRounds: 3,
+      allowTwoCluesForThreePlayers: true,
+      replaceBashedClues: false,
+    });
     mgr.startGame(room.code, p1.id);
 
     expect(room.currentRound!.cluesPerGiver).toBe(2);
@@ -193,8 +200,85 @@ describe('RoomManager State Machine & Anti-Cheat Projector', () => {
 
     // Human marks ready -> bots mark ready -> GUESSING -> Bot guesser automatically guesses/passes -> ROUND_RESULT!
     mgr.markReviewReady(room.code, human.id);
-    await new Promise((r) => setTimeout(r, 250));
+    await new Promise((r) => setTimeout(r, 450));
     expect(room.phase).toBe('ROUND_RESULT');
+
+    mgr.destroy();
+  });
+
+  it('keeps surviving clues locked and sends crashed players to submit replacement clues (Bash Refill)', () => {
+    const mgr = createTestManager();
+    const { room, player: p1 } = mgr.createRoom({ socketId: 's1', playerName: 'Guesser', language: 'ar' });
+    const j2 = mgr.joinRoom({ roomCode: room.code, socketId: 's2', playerName: 'P2' });
+    const j3 = mgr.joinRoom({ roomCode: room.code, socketId: 's3', playerName: 'P3' });
+    const j4 = mgr.joinRoom({ roomCode: room.code, socketId: 's4', playerName: 'P4' });
+    if (!j2.ok || !j3.ok || !j4.ok) throw new Error('join failed');
+
+    // replaceBashedClues is true by default!
+    expect(room.settings.replaceBashedClues).toBe(true);
+    mgr.startGame(room.code, p1.id);
+
+    room.currentRound!.secretWord = {
+      id: 'ar-penguin',
+      word: 'بطريق',
+      lang: 'ar',
+      category: 'حيوانات',
+      difficulty: 'easy',
+      forbidden: ['penguin'],
+    };
+
+    // P2 & P3 crash on snow; P4 survives with 'بدلة'
+    expect(mgr.submitClue(room.code, j2.player.id, 'ثلج').ok).toBe(true);
+    expect(mgr.submitClue(room.code, j3.player.id, 'الثلج').ok).toBe(true);
+    expect(mgr.submitClue(room.code, j4.player.id, 'بدلة').ok).toBe(true);
+    expect(room.phase).toBe('BASH_REVIEW');
+
+    // All clue-givers mark ready -> triggers Refill #1 instead of dropping down to 1 clue!
+    mgr.markReviewReady(room.code, j2.player.id);
+    mgr.markReviewReady(room.code, j3.player.id);
+    mgr.markReviewReady(room.code, j4.player.id);
+
+    expect(room.phase).toBe('CLUE_SUBMISSION');
+    expect(room.currentRound!.refillRound).toBe(1);
+    expect(room.currentRound!.clues.map((c) => c.rawText)).toEqual(['بدلة']);
+    expect(room.currentRound!.previousBashedClues).toHaveLength(2);
+    expect(room.currentRound!.pendingRefillSlots.map((s) => s.playerId).sort()).toEqual(
+      [j2.player.id, j3.player.id].sort()
+    );
+
+    // P4 cannot overwrite their locked surviving clue
+    expect(mgr.submitClue(room.code, j4.player.id, 'جديد').errorCode).toBe('SLOT_ALREADY_LOCKED');
+
+    // P2 cannot reuse already-bashed word 'ثلج'
+    expect(mgr.submitClue(room.code, j2.player.id, 'ثلج').errorCode).toBe('ALREADY_BASHED_WORD');
+
+    // Guesser still sees zero burnt words during refill (anti-cheat!)
+    const guesserMid = projectRoomState(room, p1.id);
+    expect(guesserMid.currentRound?.previousBashedClues).toHaveLength(0);
+    expect(guesserMid.currentRound?.secretWord).toBeNull();
+
+    // P2 & P3 submit fresh replacement clues -> auto-advance to BASH_REVIEW
+    expect(mgr.submitClue(room.code, j2.player.id, 'قطب').ok).toBe(true);
+    expect(mgr.submitClue(room.code, j3.player.id, 'طائر').ok).toBe(true);
+    expect(room.phase).toBe('BASH_REVIEW');
+
+    // All 3 clues are now VALID -> mark ready -> GUESSING!
+    mgr.markReviewReady(room.code, j2.player.id);
+    mgr.markReviewReady(room.code, j3.player.id);
+    mgr.markReviewReady(room.code, j4.player.id);
+    expect(room.phase).toBe('GUESSING');
+
+    const guesserGuessView = projectRoomState(room, p1.id);
+    expect(guesserGuessView.currentRound?.clues.map((c) => c.rawText).sort()).toEqual(
+      ['بدلة', 'طائر', 'قطب'].sort()
+    );
+    expect(guesserGuessView.currentRound?.previousBashedClues).toHaveLength(0);
+
+    // Guesser guesses correctly -> ROUND_RESULT reveals final clues + earlier bashed clues!
+    expect(mgr.submitGuess(room.code, p1.id, 'بطريق').ok).toBe(true);
+    const reveal = projectRoomState(room, p1.id);
+    expect(reveal.currentRound?.previousBashedClues).toHaveLength(2);
+    expect(reveal.score).toBe(1);
 
     mgr.destroy();
   });

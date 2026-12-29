@@ -376,6 +376,7 @@ export class RoomManager {
     merged.clueTimeSec = Math.min(180, Math.max(0, Math.floor(merged.clueTimeSec ?? 45)));
     merged.reviewTimeSec = Math.min(90, Math.max(0, Math.floor(merged.reviewTimeSec ?? 25)));
     merged.guessTimeSec = Math.min(180, Math.max(0, Math.floor(merged.guessTimeSec ?? 60)));
+    merged.maxBashRefills = Math.min(5, Math.max(1, Math.floor(merged.maxBashRefills ?? 2)));
 
     // Apply blitz defaults when switching to blitz mode
     if (patch.mode === 'blitz' && room.settings.mode !== 'blitz') {
@@ -529,6 +530,9 @@ export class RoomManager {
       secretWord,
       cluesPerGiver,
       clues: [],
+      previousBashedClues: [],
+      refillRound: 0,
+      pendingRefillSlots: [],
       reviewReadyIds: [],
       overrideAcceptedBy: [],
       pointsAwarded: 0,
@@ -562,11 +566,22 @@ export class RoomManager {
       return { ok: false, errorCode: 'INVALID_SLOT' };
     }
 
+    // During a refill round, only players/slots whose previous clue crashed may submit replacements
+    if (round.pendingRefillSlots.length > 0) {
+      const isPending = round.pendingRefillSlots.some(
+        (s) => s.playerId === playerId && s.slotIndex === slotIndex
+      );
+      if (!isPending) {
+        return { ok: false, errorCode: 'SLOT_ALREADY_LOCKED' };
+      }
+    }
+
     const ownOtherKeys = round.clues
       .filter((c) => c.playerId === playerId && c.slotIndex !== slotIndex)
       .map((c) => c.normalizedKey);
+    const bannedKeys = round.previousBashedClues.map((c) => c.normalizedKey);
 
-    const validation = validateSingleClue(rawText, round.secretWord, ownOtherKeys);
+    const validation = validateSingleClue(rawText, round.secretWord, ownOtherKeys, bannedKeys);
     if (!validation.ok) {
       return { ok: false, errorCode: validation.errorCode };
     }
@@ -603,6 +618,19 @@ export class RoomManager {
     const round = room.currentRound;
     const givers = this.getActiveClueGivers(room);
     if (givers.length === 0) return false;
+
+    if (round.pendingRefillSlots.length > 0) {
+      const connectedIds = new Set(givers.map((g) => g.id));
+      const activePending = round.pendingRefillSlots.filter((s) => connectedIds.has(s.playerId));
+      const allReplaced = activePending.every((slot) =>
+        round.clues.some((c) => c.playerId === slot.playerId && c.slotIndex === slot.slotIndex)
+      );
+      if (allReplaced) {
+        this.transitionToReview(room);
+        return true;
+      }
+      return false;
+    }
 
     const allDone = givers.every((giver) => {
       const count = round.clues.filter((c) => c.playerId === giver.id).length;
@@ -710,12 +738,56 @@ export class RoomManager {
     if (!room.currentRound) return;
     this.clearTimer(room);
     const round = room.currentRound;
-    const activeGivers = this.getActiveClueGivers(room).length;
+    const activeGiversList = this.getActiveClueGivers(room);
+    const activeGivers = activeGiversList.length;
     round.clues = evaluateClues(round.clues, round.secretWord, Math.max(1, activeGivers));
 
-    const validCount = round.clues.filter((c) => c.status === 'VALID').length;
+    const surviving = round.clues.filter((c) => c.status === 'VALID');
+    const eliminated = round.clues.filter((c) => c.status !== 'VALID');
 
-    // Optional re-clue behavior if all clues crashed
+    // Replacement Refill: players whose clues crashed/were invalidated write replacement clues
+    // while surviving clues remain locked and preserved!
+    if (
+      room.settings.replaceBashedClues &&
+      eliminated.length > 0 &&
+      round.refillRound < room.settings.maxBashRefills
+    ) {
+      const connectedIds = new Set(activeGiversList.map((g) => g.id));
+      const nextRefillSlots = eliminated
+        .filter((c) => connectedIds.has(c.playerId))
+        .map((c) => ({ playerId: c.playerId, slotIndex: c.slotIndex }));
+
+      if (nextRefillSlots.length > 0) {
+        round.previousBashedClues = [...round.previousBashedClues, ...eliminated];
+        round.clues = surviving;
+        round.refillRound += 1;
+        round.pendingRefillSlots = nextRefillSlots;
+        round.reviewReadyIds = [];
+
+        room.phase = 'CLUE_SUBMISSION';
+        const refillSec =
+          room.settings.clueTimeSec > 0 ? Math.min(35, room.settings.clueTimeSec) : 0;
+        this.scheduleTimer(room, refillSec, () => {
+          if (room.phase === 'CLUE_SUBMISSION') {
+            this.transitionToReview(room);
+          }
+        });
+        this.callbacks.onToast(room, {
+          type: 'warning',
+          code: 'BASH_REFILL_STARTED',
+          messageAr: `اصطدمت ${eliminated.length} تلميحات! التلميحات الناجية محفوظة وعلى المصطدمين كتابة بدائل الآن 💥`,
+          messageEn: `${eliminated.length} clues bashed! Surviving clues stay saved — crashed players submit replacements now 💥`,
+        });
+        this.emitUpdate(room);
+        this.scheduleBotActions(room);
+        return;
+      }
+    }
+
+    round.pendingRefillSlots = [];
+    const validCount = surviving.length;
+
+    // Optional re-clue behavior if all clues crashed (when replaceBashedClues is disabled)
     if (
       validCount === 0 &&
       round.clues.length > 0 &&
@@ -848,8 +920,9 @@ export class RoomManager {
     round.outcome = outcome;
     round.guessText = guessText;
 
-    // Update clue-giver stats
-    for (const c of round.clues) {
+    // Update clue-giver stats (include earlier bashed attempts + final round clues)
+    const allRoundClues = [...round.previousBashedClues, ...round.clues];
+    for (const c of allRoundClues) {
       const giver = room.players.find((p) => p.id === c.playerId);
       if (!giver) continue;
       giver.stats.cluesSubmitted += 1;
@@ -869,7 +942,7 @@ export class RoomManager {
     }
 
     const validCluesCount = round.clues.filter((c) => c.status === 'VALID').length;
-    const bashedCluesCount = round.clues.filter(
+    const bashedCluesCount = allRoundClues.filter(
       (c) => c.status === 'AUTO_BASHED' || c.status === 'MANUAL_BASHED'
     ).length;
 
@@ -914,7 +987,7 @@ export class RoomManager {
       outcome,
       validCluesCount,
       bashedCluesCount,
-      clues: round.clues.map((c) => ({
+      clues: allRoundClues.map((c) => ({
         playerId: c.playerId,
         rawText: c.rawText,
         status: c.status,
@@ -971,30 +1044,43 @@ export class RoomManager {
     if (!room.currentRound) return;
     const round = room.currentRound;
     const roundNum = round.roundNumber;
+    const refillAtSchedule = round.refillRound;
     const phaseAtSchedule = room.phase;
 
     const scale = (ms: number) => Math.max(10, Math.round(ms * this.botDelayScale));
 
     if (phaseAtSchedule === 'CLUE_SUBMISSION') {
       const botGivers = this.getActiveClueGivers(room).filter((p) => p.isBot);
+      const isRefill = round.pendingRefillSlots.length > 0;
+
       for (const bot of botGivers) {
-        for (let slot = 0; slot < round.cluesPerGiver; slot++) {
-          const delay = scale(1000 + Math.random() * 2200 + slot * 900);
+        const slotsToSubmit = isRefill
+          ? round.pendingRefillSlots
+              .filter((s) => s.playerId === bot.id)
+              .map((s) => s.slotIndex)
+          : Array.from({ length: round.cluesPerGiver }, (_, i) => i);
+
+        for (let idx = 0; idx < slotsToSubmit.length; idx++) {
+          const slot = slotsToSubmit[idx];
+          const delay = scale(1000 + Math.random() * 2000 + idx * 800);
           const handle = setTimeout(() => {
             if (
               room.phase !== 'CLUE_SUBMISSION' ||
               !room.currentRound ||
-              room.currentRound.roundNumber !== roundNum
+              room.currentRound.roundNumber !== roundNum ||
+              room.currentRound.refillRound !== refillAtSchedule
             ) {
               return;
             }
             const ownKeys = room.currentRound.clues
               .filter((c) => c.playerId === bot.id)
               .map((c) => c.normalizedKey);
+            const bannedKeys = room.currentRound.previousBashedClues.map((c) => c.normalizedKey);
             const clueText = pickBotClue(
               room.currentRound.secretWord,
               bot.botPersonality ?? 'balanced',
-              ownKeys
+              ownKeys,
+              bannedKeys
             );
             this.submitClue(room.code, bot.id, clueText, slot);
           }, delay);
@@ -1008,15 +1094,16 @@ export class RoomManager {
     if (phaseAtSchedule === 'BASH_REVIEW') {
       const botGivers = this.getActiveClueGivers(room).filter((p) => p.isBot);
       const anyHumanGiver = this.getActiveClueGivers(room).some((p) => !p.isBot);
-      // If all clue-givers are bots (human is the guesser), give a crisp 2.2s beat so human sees BASH review briefly
-      const baseMs = anyHumanGiver ? 1400 : 2000;
+      // If all clue-givers are bots (human is the guesser), give a crisp 2.0s beat so human sees BASH review briefly
+      const baseMs = anyHumanGiver ? 1400 : 1800;
       for (const bot of botGivers) {
-        const delay = scale(baseMs + Math.random() * 1200);
+        const delay = scale(baseMs + Math.random() * 1100);
         const handle = setTimeout(() => {
           if (
             room.phase !== 'BASH_REVIEW' ||
             !room.currentRound ||
-            room.currentRound.roundNumber !== roundNum
+            room.currentRound.roundNumber !== roundNum ||
+            room.currentRound.refillRound !== refillAtSchedule
           ) {
             return;
           }

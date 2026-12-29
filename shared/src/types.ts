@@ -55,6 +55,8 @@ export interface RoomSettings {
   guessTimeSec: number; // 0 = no timer
   wordPackIds: string[];
   allowTwoCluesForThreePlayers: boolean;
+  replaceBashedClues: boolean;
+  maxBashRefills: number;
   wrongGuessPenalty: boolean;
   allBashedBehavior: AllBashedBehavior;
 }
@@ -95,12 +97,20 @@ export interface ClueEntry {
 
 export type RoundOutcome = 'CORRECT' | 'WRONG' | 'PASSED' | 'TIMEOUT';
 
+export interface RefillSlot {
+  playerId: string;
+  slotIndex: number;
+}
+
 export interface RoundState {
   roundNumber: number;
   guesserId: string;
   secretWord: WordEntry;
   cluesPerGiver: number;
   clues: ClueEntry[];
+  previousBashedClues: ClueEntry[];
+  refillRound: number;
+  pendingRefillSlots: RefillSlot[];
   reviewReadyIds: string[];
   guessText?: string;
   outcome?: RoundOutcome;
@@ -150,6 +160,9 @@ export interface ProjectedRoundState {
   /** Number of clues submitted per playerId */
   submissionProgress: Record<string, number>;
   clues: ProjectedClue[];
+  previousBashedClues: ProjectedClue[];
+  refillRound: number;
+  pendingRefillSlots: RefillSlot[];
   bashedCount: number;
   invalidCount: number;
   validCount: number;
@@ -197,7 +210,8 @@ export interface ClueValidationResult {
     | 'TOO_LONG'
     | 'CONTAINS_SECRET'
     | 'TRANSLATION_OF_SECRET'
-    | 'DUPLICATE_OWN_SLOT';
+    | 'DUPLICATE_OWN_SLOT'
+    | 'ALREADY_BASHED_WORD';
   cleanedText: string;
   normalizedKey: string;
 }
@@ -220,6 +234,8 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   guessTimeSec: 60,
   wordPackIds: ['ar-classic'],
   allowTwoCluesForThreePlayers: true,
+  replaceBashedClues: true,
+  maxBashRefills: 2,
   wrongGuessPenalty: false,
   allBashedBehavior: 'free_pass',
 };

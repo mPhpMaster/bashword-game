@@ -403,6 +403,19 @@ export function LobbyScreen({
             {/* Switches */}
             <div className="space-y-2.5">
               <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-paper border-2 border-ink/50 cursor-pointer">
+                <span className="text-xs sm:text-sm font-bold">{t.replaceBashedToggle}</span>
+                <input
+                  type="checkbox"
+                  disabled={!isHost}
+                  checked={room.settings.replaceBashedClues}
+                  onChange={(e) =>
+                    onUpdateSettings({ replaceBashedClues: e.target.checked })
+                  }
+                  className="w-5 h-5 accent-mint"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-paper border-2 border-ink/50 cursor-pointer">
                 <span className="text-xs sm:text-sm font-bold">{t.duoCluesToggle}</span>
                 <input
                   type="checkbox"
