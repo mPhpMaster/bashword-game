@@ -10,6 +10,7 @@ import { WordPackDefinition } from './wordPacks.js';
 export interface ServerPlayer extends Player {
   socketId: string | null;
   reconnectToken: string;
+  disconnectTimerHandle?: ReturnType<typeof setTimeout> | null;
 }
 
 export interface RoomRecord {
@@ -27,6 +28,8 @@ export interface RoomRecord {
   roundNumber: number;
   guesserCursor: number;
   phaseEndsAt: number | null;
+  pausedForReconnect: boolean;
+  pausedPhaseRemainingSec: number | null;
   currentRound: RoundState | null;
   history: RoundHistoryItem[];
   usedWordIds: Set<string>;

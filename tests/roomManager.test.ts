@@ -429,4 +429,108 @@ describe('RoomManager State Machine & Anti-Cheat Projector', () => {
 
     mgr.destroy();
   });
+
+  it('keeps the game alive for 60s when a player disconnects, pauses if < 2 connected, resumes on reconnect, and ends only if 1 player remains', async () => {
+    const toasts: string[] = [];
+    // Use 120ms grace period in test to simulate the 60s per-player reconnect window rapidly
+    const mgr = new RoomManager(
+      {
+        onRoomUpdated: () => {},
+        onToast: (_room, payload) => toasts.push(payload.code),
+      },
+      false,
+      1,
+      120
+    );
+
+    const { room, player: p1 } = mgr.createRoom({ socketId: 's1', playerName: 'Host', language: 'en' });
+    const j2 = mgr.joinRoom({ roomCode: room.code, socketId: 's2', playerName: 'Guest' });
+    if (!j2.ok) throw new Error('join failed');
+
+    expect(mgr.startGame(room.code, p1.id).ok).toBe(true);
+    expect(room.phase).toBe('CLUE_SUBMISSION');
+
+    // Guest disconnects -> game MUST NOT close! Pauses with reconnectDeadline set.
+    mgr.handleDisconnect('s2');
+    expect(room.phase).toBe('CLUE_SUBMISSION');
+    expect(room.pausedForReconnect).toBe(true);
+    expect(room.players.find((p) => p.id === j2.player.id)?.reconnectDeadline).toBeGreaterThan(Date.now() - 100);
+
+    // Guest reconnects before timeout -> resumes cleanly without ending game!
+    await new Promise((r) => setTimeout(r, 40));
+    const rejoin = mgr.joinRoom({
+      roomCode: room.code,
+      socketId: 's2-back',
+      playerName: 'Guest',
+      reconnectToken: j2.player.reconnectToken,
+    });
+    expect(rejoin.ok).toBe(true);
+    expect(room.phase).toBe('CLUE_SUBMISSION');
+    expect(room.pausedForReconnect).toBe(false);
+    expect(room.players.find((p) => p.id === j2.player.id)?.reconnectDeadline).toBeNull();
+
+    // Guest disconnects again and does NOT return within grace window -> removed -> only 1 player remains -> GAME_OVER!
+    mgr.handleDisconnect('s2-back');
+    expect(room.phase).toBe('CLUE_SUBMISSION');
+    expect(room.pausedForReconnect).toBe(true);
+
+    await new Promise((r) => setTimeout(r, 180));
+    expect(room.players).toHaveLength(1);
+    expect(room.phase).toBe('GAME_OVER');
+    expect(toasts).toContain('PLAYER_RECONNECT_TIMEOUT');
+    expect(toasts).toContain('INSUFFICIENT_PLAYERS_ENDED');
+
+    mgr.destroy();
+  });
+
+  it('gives each disconnected player their own independent grace timer in 3+ player games', async () => {
+    const mgr = new RoomManager(
+      {
+        onRoomUpdated: () => {},
+        onToast: () => {},
+      },
+      false,
+      1,
+      120
+    );
+
+    const { room, player: p1 } = mgr.createRoom({ socketId: 's1', playerName: 'P1', language: 'en' });
+    const j2 = mgr.joinRoom({ roomCode: room.code, socketId: 's2', playerName: 'P2' });
+    const j3 = mgr.joinRoom({ roomCode: room.code, socketId: 's3', playerName: 'P3' });
+    if (!j2.ok || !j3.ok) throw new Error('join failed');
+
+    expect(mgr.startGame(room.code, p1.id).ok).toBe(true);
+
+    // P2 disconnects at t=0 -> 2 connected remain, game does NOT pause
+    mgr.handleDisconnect('s2');
+    expect(room.pausedForReconnect).toBe(false);
+    expect(room.phase).toBe('CLUE_SUBMISSION');
+
+    // P3 disconnects at t=70ms -> only P1 connected, game pauses (does NOT end!)
+    await new Promise((r) => setTimeout(r, 70));
+    mgr.handleDisconnect('s3');
+    expect(room.pausedForReconnect).toBe(true);
+    expect(room.phase).toBe('CLUE_SUBMISSION');
+
+    // At t=145ms: P2's 120ms timer expired, P2 removed, BUT P3 still has time left -> game MUST NOT end yet!
+    await new Promise((r) => setTimeout(r, 75));
+    expect(room.players.some((p) => p.id === j2.player.id)).toBe(false);
+    expect(room.players.some((p) => p.id === j3.player.id)).toBe(true);
+    expect(room.phase).toBe('CLUE_SUBMISSION');
+    expect(room.pausedForReconnect).toBe(true);
+
+    // P3 reconnects before P3's timer expires -> game resumes cleanly with 2 players!
+    const rejoin3 = mgr.joinRoom({
+      roomCode: room.code,
+      socketId: 's3-back',
+      playerName: 'P3',
+      reconnectToken: j3.player.reconnectToken,
+    });
+    expect(rejoin3.ok).toBe(true);
+    expect(room.phase).toBe('CLUE_SUBMISSION');
+    expect(room.pausedForReconnect).toBe(false);
+    expect(room.players).toHaveLength(2);
+
+    mgr.destroy();
+  });
 });

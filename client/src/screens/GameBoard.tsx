@@ -36,6 +36,7 @@ import { ClueCard } from '../components/ClueCard';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { ReactionBar } from '../components/ReactionBar';
 import { SearchWordButton } from '../components/SearchWordButton';
+import { ReconnectCountdown } from '../components/ReconnectCountdown';
 
 interface GameBoardProps {
   room: ProjectedRoomState;
@@ -356,7 +357,7 @@ export function GameBoard({
 
         {/* Live Disconnected Players Alert Banner */}
         {disconnectedPlayers.length > 0 && (
-          <div className="p-2.5 rounded-2xl bg-bash text-white border-2 border-ink flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
+          <div className="p-2.5 rounded-2xl bg-bash text-white border-2 border-ink space-y-1.5 text-xs font-extrabold">
             <div className="flex items-center gap-2 flex-wrap">
               <WifiOff className="w-4 h-4 shrink-0 animate-pulse" />
               <span>{t.disconnectedBanner}</span>
@@ -368,6 +369,11 @@ export function GameBoard({
                   <span>
                     {dp.avatarEmoji} {dp.name}
                   </span>
+                  {dp.reconnectDeadline && (
+                    <span className="px-1.5 py-0.2 rounded-full bg-red-100 text-bash border border-bash/40 text-[11px]">
+                      ⏱ <ReconnectCountdown deadline={dp.reconnectDeadline} serverNow={room.serverNow} />
+                    </span>
+                  )}
                   {isHost && (
                     <button
                       type="button"
@@ -381,6 +387,11 @@ export function GameBoard({
                 </span>
               ))}
             </div>
+            {room.pausedForReconnect && (
+              <div className="px-2.5 py-1 rounded-xl bg-ink/25 border border-white/25 text-[11px] font-extrabold text-quizyellow">
+                {t.pausedForReconnectBanner}
+              </div>
+            )}
           </div>
         )}
 
@@ -992,8 +1003,13 @@ export function GameBoard({
                           </span>
                         )}
                         {!p.connected && (
-                          <span className="text-bash inline-flex items-center gap-0.5">
+                          <span className="text-bash inline-flex items-center gap-1">
                             <WifiOff className="w-3 h-3" /> {t.offline}
+                            {p.reconnectDeadline && (
+                              <span className="px-1.5 py-0.2 rounded-full bg-red-100 border border-bash/30">
+                                (<ReconnectCountdown deadline={p.reconnectDeadline} serverNow={room.serverNow} />)
+                              </span>
+                            )}
                           </span>
                         )}
                       </div>

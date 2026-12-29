@@ -22,6 +22,7 @@ import {
 } from '@bashword/shared';
 import { getT } from '../i18n';
 import { PlayerAvatar } from '../components/PlayerAvatar';
+import { ReconnectCountdown } from '../components/ReconnectCountdown';
 
 interface LobbyScreenProps {
   room: ProjectedRoomState;
@@ -220,7 +221,16 @@ export function LobbyScreen({
                             {t.botPersonality[p.botPersonality]}
                           </span>
                         )}
-                        {!p.connected && <span className="text-bash">{t.offline}</span>}
+                        {!p.connected && (
+                          <span className="text-bash inline-flex items-center gap-1">
+                            {t.offline}
+                            {p.reconnectDeadline && (
+                              <span>
+                                (<ReconnectCountdown deadline={p.reconnectDeadline} serverNow={room.serverNow} />)
+                              </span>
+                            )}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>

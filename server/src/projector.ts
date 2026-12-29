@@ -20,6 +20,8 @@ function stripServerPlayer(p: RoomRecord['players'][number]): Player {
     isBot: p.isBot,
     botPersonality: p.botPersonality,
     connected: p.connected,
+    disconnectedAt: p.disconnectedAt ?? null,
+    reconnectDeadline: p.reconnectDeadline ?? null,
     stats: { ...p.stats },
   };
 }
@@ -242,6 +244,7 @@ export function projectRoomState(
     roundsRemaining: room.roundsRemaining,
     roundNumber: room.roundNumber,
     phaseEndsAt: room.phaseEndsAt,
+    pausedForReconnect: room.pausedForReconnect,
     serverNow: Date.now(),
     currentRound: projectedRound,
     history: room.history,

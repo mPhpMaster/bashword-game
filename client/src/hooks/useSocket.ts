@@ -166,8 +166,9 @@ export function useBashwordSocket() {
       transports: ['websocket'],
       autoConnect: true,
       reconnection: true,
-      reconnectionAttempts: 15,
+      reconnectionAttempts: 40,
       reconnectionDelay: 800,
+      reconnectionDelayMax: 3000,
     });
     socketRef.current = socket;
 

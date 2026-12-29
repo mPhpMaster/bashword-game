@@ -82,6 +82,8 @@ export interface Player {
   isBot?: boolean;
   botPersonality?: BotPersonality;
   connected: boolean;
+  disconnectedAt?: number | null;
+  reconnectDeadline?: number | null;
   stats: PlayerStats;
 }
 
@@ -197,6 +199,7 @@ export interface ProjectedRoomState {
   roundsRemaining: number;
   roundNumber: number;
   phaseEndsAt: number | null;
+  pausedForReconnect?: boolean;
   serverNow: number;
   currentRound: ProjectedRoundState | null;
   history: RoundHistoryItem[];

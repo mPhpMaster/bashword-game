@@ -20,6 +20,7 @@ import { BOT_PROFILES, decideBotGuess, pickBotClue } from './botBrain.js';
 const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ROOM_TTL_MS = 30 * 60 * 1000; // 30 minutes of inactivity
 const ROUND_RESULT_TIMER_SEC = 12; // Auto-advance to next round so nobody gets stuck waiting
+export const DISCONNECT_GRACE_MS = 60 * 1000; // 60 seconds per disconnected player to reconnect
 
 export interface RoomEventCallbacks {
   onRoomUpdated: (room: RoomRecord) => void;
@@ -40,10 +41,17 @@ export class RoomManager {
   private callbacks: RoomEventCallbacks;
   private gcInterval: ReturnType<typeof setInterval> | null = null;
   private botDelayScale: number;
+  private disconnectGraceMs: number;
 
-  constructor(callbacks: RoomEventCallbacks, enableGc = true, botDelayScale = 1) {
+  constructor(
+    callbacks: RoomEventCallbacks,
+    enableGc = true,
+    botDelayScale = 1,
+    disconnectGraceMs = DISCONNECT_GRACE_MS
+  ) {
     this.callbacks = callbacks;
     this.botDelayScale = botDelayScale;
+    this.disconnectGraceMs = disconnectGraceMs;
     if (enableGc) {
       this.gcInterval = setInterval(() => this.cleanupIdleRooms(), 5 * 60 * 1000);
       this.gcInterval.unref?.();
@@ -54,6 +62,7 @@ export class RoomManager {
     if (this.gcInterval) clearInterval(this.gcInterval);
     for (const room of this.rooms.values()) {
       this.clearTimer(room);
+      this.clearAllDisconnectTimers(room);
     }
     this.rooms.clear();
     this.discordInstanceIndex.clear();
@@ -104,6 +113,182 @@ export class RoomManager {
     }
     room.phaseEndsAt = null;
     this.clearBotTimers(room);
+  }
+
+  private clearPlayerDisconnectTimer(player: ServerPlayer): void {
+    if (player.disconnectTimerHandle) {
+      clearTimeout(player.disconnectTimerHandle);
+      player.disconnectTimerHandle = null;
+    }
+    player.disconnectedAt = null;
+    player.reconnectDeadline = null;
+  }
+
+  private clearAllDisconnectTimers(room: RoomRecord): void {
+    for (const p of room.players) {
+      this.clearPlayerDisconnectTimer(p);
+    }
+  }
+
+  private startPlayerDisconnectTimer(room: RoomRecord, player: ServerPlayer): void {
+    this.clearPlayerDisconnectTimer(player);
+    const now = Date.now();
+    player.disconnectedAt = now;
+    player.reconnectDeadline = now + this.disconnectGraceMs;
+    player.disconnectTimerHandle = setTimeout(() => {
+      player.disconnectTimerHandle = null;
+      this.handleDisconnectTimeout(room.code, player.id);
+    }, this.disconnectGraceMs);
+    player.disconnectTimerHandle.unref?.();
+  }
+
+  private clearPauseState(room: RoomRecord): void {
+    room.pausedForReconnect = false;
+    room.pausedPhaseRemainingSec = null;
+  }
+
+  private shouldPauseForReconnect(room: RoomRecord): boolean {
+    if (room.phase === 'LOBBY' || room.phase === 'GAME_OVER') return false;
+    if (room.players.length < 2) return false;
+    const connectedPlayers = room.players.filter((p) => p.connected);
+    const connectedHumans = connectedPlayers.filter((p) => !p.isBot);
+    return connectedPlayers.length < 2 || connectedHumans.length === 0;
+  }
+
+  private pauseForReconnectIfNeeded(room: RoomRecord): boolean {
+    if (!this.shouldPauseForReconnect(room)) return false;
+    if (!room.pausedForReconnect) {
+      const remaining =
+        room.phaseEndsAt !== null
+          ? Math.max(1, Math.ceil((room.phaseEndsAt - Date.now()) / 1000))
+          : null;
+      this.clearTimer(room);
+      room.pausedForReconnect = true;
+      room.pausedPhaseRemainingSec = remaining;
+    }
+    return true;
+  }
+
+  private resumeFromReconnectPauseIfReady(room: RoomRecord): boolean {
+    if (!room.pausedForReconnect) return false;
+    if (this.shouldPauseForReconnect(room)) return false;
+
+    const remaining = room.pausedPhaseRemainingSec;
+    this.clearPauseState(room);
+
+    if (room.phase === 'CLUE_SUBMISSION') {
+      if (this.checkAutoAdvanceFromClueSubmission(room)) return true;
+      const sec = remaining ?? room.settings.clueTimeSec;
+      this.scheduleTimer(room, sec, () => {
+        if (room.phase === 'CLUE_SUBMISSION') {
+          this.transitionToReview(room);
+        }
+      });
+      this.emitUpdate(room);
+      this.scheduleBotActions(room);
+      return true;
+    }
+
+    if (room.phase === 'BASH_REVIEW') {
+      if (this.checkAutoAdvanceFromReview(room)) return true;
+      const sec = remaining ?? room.settings.reviewTimeSec;
+      this.scheduleTimer(room, sec, () => {
+        if (room.phase === 'BASH_REVIEW') {
+          this.transitionToGuessing(room);
+        }
+      });
+      this.emitUpdate(room);
+      this.scheduleBotActions(room);
+      return true;
+    }
+
+    if (room.phase === 'GUESSING') {
+      const sec = remaining ?? room.settings.guessTimeSec;
+      this.scheduleTimer(room, sec, () => {
+        if (room.phase === 'GUESSING') {
+          this.finishRound(room, 'TIMEOUT');
+        }
+      });
+      this.emitUpdate(room);
+      this.scheduleBotActions(room);
+      return true;
+    }
+
+    if (room.phase === 'ROUND_RESULT') {
+      const sec = remaining !== null ? Math.max(3, remaining) : ROUND_RESULT_TIMER_SEC;
+      this.scheduleTimer(room, sec, () => {
+        if (room.phase === 'ROUND_RESULT') {
+          this.advanceFromRoundResult(room);
+        }
+      });
+      this.emitUpdate(room);
+      return true;
+    }
+
+    this.emitUpdate(room);
+    return true;
+  }
+
+  private endGameInsufficientPlayers(room: RoomRecord): void {
+    this.clearTimer(room);
+    this.clearPauseState(room);
+    room.phase = 'GAME_OVER';
+    this.callbacks.onToast(room, {
+      type: 'warning',
+      code: 'INSUFFICIENT_PLAYERS_ENDED',
+      messageAr: 'لم يتبقَ سوى لاعب واحد — تم إنهاء اللعبة 🏁',
+      messageEn: 'Only 1 player remains — game ended 🏁',
+    });
+    this.emitUpdate(room);
+  }
+
+  private handlePlayerRemovedMidMatch(room: RoomRecord, removedPlayerId: string): void {
+    const anyHumanLeft = room.players.some((p) => !p.isBot);
+    if (!anyHumanLeft) {
+      this.clearTimer(room);
+      this.clearAllDisconnectTimers(room);
+      if (room.discordInstanceId) {
+        this.discordInstanceIndex.delete(room.discordInstanceId);
+      }
+      this.rooms.delete(room.code);
+      return;
+    }
+
+    if (room.phase !== 'LOBBY' && room.phase !== 'GAME_OVER') {
+      // Only end the game when 1 (or 0) total players remain in the room
+      if (room.players.length < 2) {
+        this.endGameInsufficientPlayers(room);
+        return;
+      }
+
+      // If other player(s) are currently inside their 60s reconnect grace window, pause instead of closing
+      if (this.pauseForReconnectIfNeeded(room)) {
+        this.emitUpdate(room);
+        return;
+      }
+
+      if (
+        room.currentRound &&
+        room.currentRound.guesserId === removedPlayerId &&
+        room.phase !== 'ROUND_RESULT'
+      ) {
+        this.clearPauseState(room);
+        this.finishRound(room, 'PASSED');
+        return;
+      }
+
+      if (room.pausedForReconnect && this.resumeFromReconnectPauseIfReady(room)) {
+        return;
+      }
+
+      if (room.phase === 'CLUE_SUBMISSION') {
+        if (this.checkAutoAdvanceFromClueSubmission(room)) return;
+      } else if (room.phase === 'BASH_REVIEW') {
+        if (this.checkAutoAdvanceFromReview(room)) return;
+      }
+    }
+
+    this.emitUpdate(room);
   }
 
   private scheduleTimer(room: RoomRecord, seconds: number, onExpire: () => void): void {
@@ -177,6 +362,8 @@ export class RoomManager {
       roundNumber: 0,
       guesserCursor: 0,
       phaseEndsAt: null,
+      pausedForReconnect: false,
+      pausedPhaseRemainingSec: null,
       currentRound: null,
       history: [],
       usedWordIds: new Set(),
@@ -241,11 +428,17 @@ export class RoomManager {
         this.socketIndex.delete(existingPlayer.socketId);
       }
       const wasOffline = !existingPlayer.connected;
+      this.clearPlayerDisconnectTimer(existingPlayer);
       existingPlayer.socketId = params.socketId;
       existingPlayer.connected = true;
       existingPlayer.avatarUrl = params.avatarUrl || existingPlayer.avatarUrl;
       if (params.playerName.trim()) {
         existingPlayer.name = params.playerName.trim().slice(0, 20);
+      }
+      // Ensure a connected human is host if no connected host exists
+      if (!existingRoom.players.some((p) => !p.isBot && p.connected && p.isHost)) {
+        for (const p of existingRoom.players) p.isHost = false;
+        existingPlayer.isHost = true;
       }
       this.socketIndex.set(params.socketId, {
         roomCode: existingRoom.code,
@@ -259,7 +452,9 @@ export class RoomManager {
           messageEn: `${existingPlayer.name} reconnected ✅`,
         });
       }
-      this.emitUpdate(existingRoom);
+      if (!this.resumeFromReconnectPauseIfReady(existingRoom)) {
+        this.emitUpdate(existingRoom);
+      }
       return { ok: true, room: existingRoom, player: existingPlayer, created: false };
     }
 
@@ -297,9 +492,14 @@ export class RoomManager {
         if (existing.socketId) {
           this.socketIndex.delete(existing.socketId);
         }
-        existing.socketId = params.socketId;
         const wasOffline = !existing.connected;
+        this.clearPlayerDisconnectTimer(existing);
+        existing.socketId = params.socketId;
         existing.connected = true;
+        if (!room.players.some((p) => !p.isBot && p.connected && p.isHost)) {
+          for (const p of room.players) p.isHost = false;
+          existing.isHost = true;
+        }
         this.socketIndex.set(params.socketId, { roomCode: code, playerId: existing.id });
         if (wasOffline) {
           this.callbacks.onToast(room, {
@@ -309,7 +509,9 @@ export class RoomManager {
             messageEn: `${existing.name} reconnected ✅`,
           });
         }
-        this.emitUpdate(room);
+        if (!this.resumeFromReconnectPauseIfReady(room)) {
+          this.emitUpdate(room);
+        }
         return { ok: true, room, player: existing };
       }
     }
@@ -355,7 +557,9 @@ export class RoomManager {
 
     room.players.push(player);
     this.socketIndex.set(params.socketId, { roomCode: code, playerId: player.id });
-    this.emitUpdate(room);
+    if (!this.resumeFromReconnectPauseIfReady(room)) {
+      this.emitUpdate(room);
+    }
     return { ok: true, room, player };
   }
 
@@ -372,7 +576,9 @@ export class RoomManager {
 
     player.connected = false;
     player.socketId = null;
+    this.startPlayerDisconnectTimer(room, player);
 
+    const graceSec = Math.max(1, Math.round(this.disconnectGraceMs / 1000));
     const isCurrentGuesser =
       room.phase !== 'LOBBY' &&
       room.phase !== 'GAME_OVER' &&
@@ -382,11 +588,11 @@ export class RoomManager {
       type: 'warning',
       code: 'PLAYER_DISCONNECTED',
       messageAr: isCurrentGuesser
-        ? `انقطع اتصال المخمّن ${player.name} ⚠️ (بانتظار عودته أو يمكن للقائد طرده)`
-        : `انقطع اتصال ${player.name} ⚠️`,
+        ? `انقطع اتصال المخمّن ${player.name} ⚠️ (لديه ${graceSec} ثانية للعودة)`
+        : `انقطع اتصال ${player.name} ⚠️ (لديه ${graceSec} ثانية للعودة)`,
       messageEn: isCurrentGuesser
-        ? `Guesser ${player.name} disconnected ⚠️ (waiting to reconnect or host can kick)`
-        : `${player.name} disconnected ⚠️`,
+        ? `Guesser ${player.name} disconnected ⚠️ (${graceSec}s to reconnect)`
+        : `${player.name} disconnected ⚠️ (${graceSec}s to reconnect)`,
     });
 
     // Host migration if host left (only transfer host to connected human players)
@@ -404,14 +610,66 @@ export class RoomManager {
       }
     }
 
-    // If all remaining connected clue-givers have already submitted, advance phase cleanly
+    // Do NOT close the game on disconnect! If < 2 connected players remain while teammates
+    // are inside their 60s grace window, pause the round timer and wait for them to return.
+    if (this.pauseForReconnectIfNeeded(room)) {
+      this.emitUpdate(room);
+      return;
+    }
+
+    // If ≥ 2 connected players remain and all connected clue-givers already submitted, keep moving smoothly
     if (room.phase === 'CLUE_SUBMISSION') {
-      this.checkAutoAdvanceFromClueSubmission(room);
+      if (this.checkAutoAdvanceFromClueSubmission(room)) return;
     } else if (room.phase === 'BASH_REVIEW') {
-      this.checkAutoAdvanceFromReview(room);
+      if (this.checkAutoAdvanceFromReview(room)) return;
     }
 
     this.emitUpdate(room);
+  }
+
+  private handleDisconnectTimeout(roomCode: string, playerId: string): void {
+    const room = this.rooms.get(roomCode);
+    if (!room) return;
+
+    const idx = room.players.findIndex((p) => p.id === playerId);
+    if (idx === -1) return;
+
+    const player = room.players[idx];
+    if (player.connected) {
+      this.clearPlayerDisconnectTimer(player);
+      return;
+    }
+
+    room.players.splice(idx, 1);
+    this.clearPlayerDisconnectTimer(player);
+
+    // Ensure host is assigned if the timed-out player still held host
+    if (player.isHost) {
+      const nextHost =
+        room.players.find((p) => !p.isBot && p.connected) ??
+        room.players.find((p) => !p.isBot);
+      if (nextHost) {
+        nextHost.isHost = true;
+        this.callbacks.onToast(room, {
+          type: 'info',
+          code: 'HOST_MIGRATED',
+          messageAr: `انتقلت قيادة الغرفة إلى ${nextHost.name} 👑`,
+          messageEn: `${nextHost.name} is now the room host 👑`,
+        });
+      }
+    }
+
+    if (room.players.some((p) => !p.isBot)) {
+      const graceSec = Math.max(1, Math.round(this.disconnectGraceMs / 1000));
+      this.callbacks.onToast(room, {
+        type: 'warning',
+        code: 'PLAYER_RECONNECT_TIMEOUT',
+        messageAr: `انتهت مهلة عودة ${player.name} (${graceSec} ثانية) وتم إخراجه ⏱️`,
+        messageEn: `${player.name} did not reconnect within ${graceSec}s and was removed ⏱️`,
+      });
+    }
+
+    this.handlePlayerRemovedMidMatch(room, player.id);
   }
 
   checkSession(roomCode: string, reconnectToken: string): {
@@ -452,63 +710,31 @@ export class RoomManager {
     if (idx === -1) return { ok: false, errorCode: 'PLAYER_NOT_FOUND' };
 
     const [removed] = room.players.splice(idx, 1);
+    this.clearPlayerDisconnectTimer(removed);
     if (removed.socketId) {
       this.socketIndex.delete(removed.socketId);
     }
 
     // Transfer host to another connected human player if host left
     if (removed.isHost) {
-      const nextHost = room.players.find((p) => !p.isBot && p.connected);
+      const nextHost =
+        room.players.find((p) => !p.isBot && p.connected) ??
+        room.players.find((p) => !p.isBot);
       if (nextHost) {
         nextHost.isHost = true;
       }
     }
 
-    // Clean up empty / bot-only room if no humans remain
-    const anyHumanLeft = room.players.some((p) => !p.isBot);
-    if (!anyHumanLeft) {
-      this.clearTimer(room);
-      if (room.discordInstanceId) {
-        this.discordInstanceIndex.delete(room.discordInstanceId);
-      }
-      this.rooms.delete(room.code);
-      return { ok: true };
+    if (room.players.some((p) => !p.isBot)) {
+      this.callbacks.onToast(room, {
+        type: 'info',
+        code: 'PLAYER_LEFT',
+        messageAr: `غادر ${removed.name} الغرفة 👋`,
+        messageEn: `${removed.name} left the room 👋`,
+      });
     }
 
-    this.callbacks.onToast(room, {
-      type: 'info',
-      code: 'PLAYER_LEFT',
-      messageAr: `غادر ${removed.name} الغرفة 👋`,
-      messageEn: `${removed.name} left the room 👋`,
-    });
-
-    const connectedPlayers = room.players.filter((p) => p.connected);
-    if (room.phase !== 'LOBBY' && room.phase !== 'GAME_OVER') {
-      if (connectedPlayers.length < 2) {
-        this.clearTimer(room);
-        room.phase = 'LOBBY';
-        room.currentRound = null;
-        this.emitUpdate(room);
-        return { ok: true };
-      }
-
-      if (
-        room.currentRound &&
-        room.currentRound.guesserId === playerId &&
-        room.phase !== 'ROUND_RESULT'
-      ) {
-        this.finishRound(room, 'PASSED');
-        return { ok: true };
-      }
-
-      if (room.phase === 'CLUE_SUBMISSION') {
-        if (this.checkAutoAdvanceFromClueSubmission(room)) return { ok: true };
-      } else if (room.phase === 'BASH_REVIEW') {
-        if (this.checkAutoAdvanceFromReview(room)) return { ok: true };
-      }
-    }
-
-    this.emitUpdate(room);
+    this.handlePlayerRemovedMidMatch(room, playerId);
     return { ok: true };
   }
 
@@ -523,6 +749,7 @@ export class RoomManager {
     if (idx === -1) return { ok: false, errorCode: 'PLAYER_NOT_FOUND' };
 
     const [removed] = room.players.splice(idx, 1);
+    this.clearPlayerDisconnectTimer(removed);
     const removedSocketId = removed.socketId;
     if (removedSocketId) {
       this.socketIndex.delete(removedSocketId);
@@ -539,33 +766,7 @@ export class RoomManager {
       messageEn: `${removed.name} was kicked from the room 🚫`,
     });
 
-    const connectedPlayers = room.players.filter((p) => p.connected);
-    if (room.phase !== 'LOBBY' && room.phase !== 'GAME_OVER') {
-      if (connectedPlayers.length < 2) {
-        this.clearTimer(room);
-        room.phase = 'LOBBY';
-        room.currentRound = null;
-        this.emitUpdate(room);
-        return { ok: true };
-      }
-
-      if (
-        room.currentRound &&
-        room.currentRound.guesserId === targetPlayerId &&
-        room.phase !== 'ROUND_RESULT'
-      ) {
-        this.finishRound(room, 'PASSED');
-        return { ok: true };
-      }
-
-      if (room.phase === 'CLUE_SUBMISSION') {
-        if (this.checkAutoAdvanceFromClueSubmission(room)) return { ok: true };
-      } else if (room.phase === 'BASH_REVIEW') {
-        if (this.checkAutoAdvanceFromReview(room)) return { ok: true };
-      }
-    }
-
-    this.emitUpdate(room);
+    this.handlePlayerRemovedMidMatch(room, targetPlayerId);
     return { ok: true };
   }
 
@@ -780,13 +981,19 @@ export class RoomManager {
 
   private startNextRound(room: RoomRecord): void {
     this.clearTimer(room);
+    if (room.players.length < 2) {
+      this.endGameInsufficientPlayers(room);
+      return;
+    }
     const activePlayers = room.players.filter((p) => p.connected);
     if (activePlayers.length < 2) {
-      room.phase = 'LOBBY';
-      room.currentRound = null;
+      // Teammates are temporarily disconnected inside their 60s reconnect window — pause instead of ending
+      room.pausedForReconnect = true;
+      room.pausedPhaseRemainingSec = 3;
       this.emitUpdate(room);
       return;
     }
+    this.clearPauseState(room);
 
     const guesser = activePlayers[room.guesserCursor % activePlayers.length];
     room.guesserCursor += 1;
@@ -1269,6 +1476,13 @@ export class RoomManager {
     });
 
     room.phase = 'ROUND_RESULT';
+    if (this.shouldPauseForReconnect(room)) {
+      room.pausedForReconnect = true;
+      room.pausedPhaseRemainingSec = ROUND_RESULT_TIMER_SEC;
+      this.emitUpdate(room);
+      return;
+    }
+    this.clearPauseState(room);
     this.scheduleTimer(room, ROUND_RESULT_TIMER_SEC, () => {
       if (room.phase === 'ROUND_RESULT') {
         this.advanceFromRoundResult(room);
@@ -1303,6 +1517,11 @@ export class RoomManager {
       return { ok: false, errorCode: 'HOST_OR_GUESSER_ONLY' };
     }
 
+    if (this.pauseForReconnectIfNeeded(room)) {
+      this.emitUpdate(room);
+      return { ok: false, errorCode: 'WAITING_FOR_RECONNECT' };
+    }
+
     this.advanceFromRoundResult(room);
     return { ok: true };
   }
@@ -1317,6 +1536,7 @@ export class RoomManager {
     }
 
     this.clearTimer(room);
+    this.clearPauseState(room);
     room.phase = 'GAME_OVER';
     this.callbacks.onToast(room, {
       type: 'info',
@@ -1335,6 +1555,7 @@ export class RoomManager {
     if (!requester?.isHost) return { ok: false, errorCode: 'HOST_ONLY' };
 
     this.clearTimer(room);
+    this.clearPauseState(room);
     room.phase = 'LOBBY';
     room.currentRound = null;
     room.roundsRemaining = room.settings.totalRounds;
@@ -1458,12 +1679,14 @@ export class RoomManager {
       const anyHumanConnected = room.players.some((p) => !p.isBot && p.connected);
       if (!anyHumanConnected && now - room.lastActivityAt > 5 * 60 * 1000) {
         this.clearTimer(room);
+        this.clearAllDisconnectTimers(room);
         if (room.discordInstanceId) {
           this.discordInstanceIndex.delete(room.discordInstanceId);
         }
         this.rooms.delete(code);
       } else if (now - room.lastActivityAt > ROOM_TTL_MS) {
         this.clearTimer(room);
+        this.clearAllDisconnectTimers(room);
         if (room.discordInstanceId) {
           this.discordInstanceIndex.delete(room.discordInstanceId);
         }
