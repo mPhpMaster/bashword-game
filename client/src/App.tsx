@@ -43,13 +43,13 @@ export function App() {
   return (
     <div className="min-h-screen flex flex-col">
       {/* Global Header */}
-      <header className="sticky top-0 z-30 bg-paper/90 backdrop-blur-sm border-b-2 border-ink">
-        <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 bg-[#FFF8F2]/85 backdrop-blur-md border-b border-orange-200/70">
+        <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2" dir="ltr">
-            <span className="px-2.5 py-0.5 rounded-lg bg-bash text-white border-2 border-ink font-display font-black text-base tracking-tight">
+            <span className="px-2.5 py-1 rounded-xl bg-gradient-to-r from-coral to-peach text-white shadow-sm font-display font-black text-base tracking-tight">
               BASH
             </span>
-            <span className="font-display font-black text-lg tracking-tight">WORD</span>
+            <span className="font-display font-black text-lg tracking-tight text-ink">WORD</span>
           </div>
 
           <div className="flex items-center gap-2">
@@ -89,12 +89,12 @@ export function App() {
           {socket.toasts.map((toast) => (
             <div
               key={toast.id}
-              className={`pointer-events-auto px-4 py-2.5 rounded-xl border-2 border-ink shadow-card-sm text-sm font-extrabold ${
+              className={`pointer-events-auto px-4 py-2.5 rounded-2xl border shadow-card text-sm font-extrabold ${
                 toast.type === 'success'
-                  ? 'bg-emerald-100 text-emerald-950'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                   : toast.type === 'warning'
-                  ? 'bg-amber-100 text-amber-950'
-                  : 'bg-white text-ink'
+                  ? 'bg-amber-50 border-amber-200 text-amber-950'
+                  : 'bg-white border-orange-200 text-ink'
               }`}
             >
               {locale === 'ar' ? toast.messageAr : toast.messageEn}
@@ -150,21 +150,21 @@ export function App() {
 
       {/* Rejoin Previous Game Prompt (shown on page refresh when session is still active) */}
       {!socket.room && socket.pendingRejoin && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/55 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 backdrop-blur-sm p-4">
           <div
             role="dialog"
             aria-modal="true"
             aria-label={t.rejoinTitle}
             className="bw-card w-full max-w-md p-6 space-y-4 text-center"
           >
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-amberpop border-2 border-ink shadow-card-sm flex items-center justify-center">
-              <RotateCcw className="w-7 h-7 text-ink" />
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-coral to-peach text-white shadow-coral flex items-center justify-center">
+              <RotateCcw className="w-7 h-7" />
             </div>
             <h2 className="text-xl font-black">{t.rejoinTitle}</h2>
-            <p className="text-sm font-semibold text-stone-700 leading-relaxed">
+            <p className="text-sm font-semibold text-muted leading-relaxed">
               {t.rejoinDesc}{' '}
               <span
-                className="inline-block font-display font-black px-2 py-0.5 rounded-lg bg-cobalt text-white border border-ink mx-1"
+                className="inline-block font-display font-black px-2.5 py-0.5 rounded-lg bg-violet-100 text-violet-700 mx-1"
                 dir="ltr"
               >
                 {socket.pendingRejoin.roomCode}

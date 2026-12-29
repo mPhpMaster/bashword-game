@@ -15,7 +15,7 @@ export function RulesModal({ open, locale, onClose }: RulesModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 backdrop-blur-sm p-4"
       onClick={onClose}
     >
       <div
@@ -26,32 +26,32 @@ export function RulesModal({ open, locale, onClose }: RulesModalProps) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 mb-4">
-          <div className="flex items-center gap-2">
-            <span className="w-9 h-9 rounded-xl bg-amberpop border-2 border-ink flex items-center justify-center">
-              <Sparkles className="w-5 h-5 text-ink" />
+          <div className="flex items-center gap-2.5">
+            <span className="w-10 h-10 rounded-2xl bg-gradient-to-br from-coral to-peach text-white shadow-coral flex items-center justify-center">
+              <Sparkles className="w-5 h-5" />
             </span>
-            <h2 className="text-xl font-black">{t.rulesTitle}</h2>
+            <h2 className="text-xl font-black text-ink">{t.rulesTitle}</h2>
           </div>
           <button
             onClick={onClose}
-            className="w-9 h-9 rounded-xl border-2 border-ink hover:bg-stone-100 flex items-center justify-center"
+            className="w-9 h-9 rounded-xl border border-orange-200 hover:bg-orange-50 flex items-center justify-center text-muted"
             aria-label="Close"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <p className="text-sm text-stone-600 font-semibold mb-4 leading-relaxed">
+        <p className="text-sm text-muted font-semibold mb-4 leading-relaxed">
           {t.heroDesc}
         </p>
 
-        <ul className="space-y-3">
+        <ul className="space-y-2.5">
           {rules.map((rule, idx) => (
             <li
               key={idx}
-              className="flex items-start gap-3 p-3 rounded-xl bg-paper border-2 border-ink/80 text-sm font-semibold leading-relaxed"
+              className="flex items-start gap-3 p-3.5 rounded-2xl bg-orange-50/70 border border-orange-200/70 text-sm font-semibold leading-relaxed text-ink"
             >
-              <span className="shrink-0 w-6 h-6 rounded-lg bg-cobalt text-white border border-ink flex items-center justify-center text-xs font-black mt-0.5">
+              <span className="shrink-0 w-6 h-6 rounded-full bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white flex items-center justify-center text-xs font-black mt-0.5">
                 {idx + 1}
               </span>
               <span>{rule}</span>
@@ -60,12 +60,12 @@ export function RulesModal({ open, locale, onClose }: RulesModalProps) {
         </ul>
 
         <div className="mt-5 grid grid-cols-2 gap-2.5 text-xs font-bold">
-          <div className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-50 border-2 border-mint text-emerald-900">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-mint" />
+          <div className="flex items-center gap-2 p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
             <span>TAYLOR / LAFFY / مكتبة</span>
           </div>
-          <div className="flex items-center gap-2 p-2.5 rounded-xl bg-red-50 border-2 border-bash text-red-900">
-            <XCircle className="w-4 h-4 shrink-0 text-bash" />
+          <div className="flex items-center gap-2 p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900">
+            <XCircle className="w-4 h-4 shrink-0 text-rose-500" />
             <span>TAYLORSWIFT / BOOKEND</span>
           </div>
         </div>

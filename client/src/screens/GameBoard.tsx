@@ -135,26 +135,26 @@ export function GameBoard({
         <motion.div
           initial={{ scale: 0.9, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
-          className="bw-card p-6 sm:p-8 text-center bg-amber-50"
+          className="bw-card p-6 sm:p-8 text-center bg-gradient-to-b from-white to-orange-50/70"
         >
-          <div className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-amberpop border-2 border-ink shadow-card-sm flex items-center justify-center">
-            <Trophy className="w-9 h-9 text-ink" />
+          <div className="w-16 h-16 mx-auto mb-3 rounded-3xl bg-gradient-to-br from-coral to-peach text-white shadow-coral flex items-center justify-center">
+            <Trophy className="w-9 h-9" />
           </div>
           <h1 className="text-3xl font-black mb-4">{t.gameOverTitle}</h1>
 
           <div className="grid grid-cols-2 gap-4 max-w-sm mx-auto mb-6">
-            <div className="p-4 rounded-2xl bg-white border-2 border-ink shadow-card-sm">
-              <div className="text-xs font-extrabold text-stone-500">{t.finalScore}</div>
-              <div className="text-4xl font-black text-cobalt font-display">
+            <div className="p-4 rounded-2xl bg-white border border-orange-200/80 shadow-card-sm">
+              <div className="text-xs font-extrabold text-muted">{t.finalScore}</div>
+              <div className="text-4xl font-black text-violet-600 font-display">
                 {room.score}
                 {room.settings.mode !== 'endless' && (
-                  <span className="text-lg text-stone-400">/{room.settings.totalRounds}</span>
+                  <span className="text-lg text-muted/50">/{room.settings.totalRounds}</span>
                 )}
               </div>
             </div>
-            <div className="p-4 rounded-2xl bg-white border-2 border-ink shadow-card-sm">
-              <div className="text-xs font-extrabold text-stone-500">{t.bestStreak}</div>
-              <div className="text-4xl font-black text-amberpop font-display">
+            <div className="p-4 rounded-2xl bg-white border border-orange-200/80 shadow-card-sm">
+              <div className="text-xs font-extrabold text-muted">{t.bestStreak}</div>
+              <div className="text-4xl font-black text-coral font-display">
                 {room.bestStreak} 🔥
               </div>
             </div>
@@ -162,7 +162,7 @@ export function GameBoard({
 
           {room.awards.length > 0 && (
             <div className="mb-6">
-              <h2 className="text-sm font-black uppercase text-stone-600 mb-3">
+              <h2 className="text-sm font-black uppercase text-muted mb-3">
                 {t.awardsTitle}
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -172,20 +172,20 @@ export function GameBoard({
                   return (
                     <div
                       key={award.code}
-                      className="p-3 rounded-xl bg-white border-2 border-ink shadow-card-sm flex items-center gap-3 text-start"
+                      className="p-3 rounded-2xl bg-white border border-orange-200/80 shadow-card-sm flex items-center gap-3 text-start"
                     >
                       <span
-                        className="w-10 h-10 rounded-xl border-2 border-ink flex items-center justify-center text-xl shrink-0"
+                        className="w-10 h-10 rounded-2xl flex items-center justify-center text-xl shrink-0 shadow-sm"
                         style={{ backgroundColor: p.avatarColor }}
                       >
                         {p.avatarEmoji}
                       </span>
                       <div className="min-w-0">
-                        <div className="text-xs font-black text-cobalt">
+                        <div className="text-xs font-black text-violet-600">
                           {awardLabels[award.code] || award.code}
                         </div>
                         <div className="font-extrabold truncate">{p.name}</div>
-                        <div className="text-xs font-bold text-stone-500">×{award.value}</div>
+                        <div className="text-xs font-bold text-muted">×{award.value}</div>
                       </div>
                     </div>
                   );
@@ -219,26 +219,26 @@ export function GameBoard({
               return (
                 <div
                   key={h.roundNumber}
-                  className="p-3 rounded-xl bg-paper border-2 border-ink/60 flex flex-wrap items-center justify-between gap-2 text-sm"
+                  className="p-3.5 rounded-2xl bg-orange-50/50 border border-orange-200/70 flex flex-wrap items-center justify-between gap-2 text-sm"
                 >
                   <div className="flex items-center gap-2">
-                    <span className="font-display font-black text-stone-400">#{h.roundNumber}</span>
+                    <span className="font-display font-black text-muted/60">#{h.roundNumber}</span>
                     <span className="font-black text-base">{h.secretWord}</span>
-                    <span className="text-xs font-bold text-stone-500">
+                    <span className="text-xs font-bold text-muted">
                       ({g?.avatarEmoji} {g?.name})
                     </span>
                   </div>
                   <div className="flex items-center gap-2 text-xs font-extrabold">
-                    <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-900 border border-bash">
+                    <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800">
                       💥 {h.bashedCluesCount}
                     </span>
                     <span
-                      className={`px-2.5 py-0.5 rounded-full border border-ink ${
+                      className={`px-2.5 py-0.5 rounded-full ${
                         h.outcome === 'CORRECT'
-                          ? 'bg-mint text-white'
+                          ? 'bg-emerald-500 text-white'
                           : h.outcome === 'PASSED'
-                          ? 'bg-amberpop text-ink'
-                          : 'bg-bash text-white'
+                          ? 'bg-amber-400 text-ink'
+                          : 'bg-rose-500 text-white'
                       }`}
                     >
                       {h.outcome}
@@ -286,26 +286,26 @@ export function GameBoard({
       <div className="bw-card p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="bw-pill bg-cobalt text-white font-display">
+            <span className="bw-pill bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white border-transparent font-display">
               {t.round} #{round.roundNumber}
             </span>
-            <span className="bw-pill bg-emerald-100 text-emerald-950">
-              <Trophy className="w-3.5 h-3.5 text-mint" />
+            <span className="bw-pill bg-emerald-50 border-emerald-200 text-emerald-900">
+              <Trophy className="w-3.5 h-3.5 text-emerald-600" />
               {t.score}: {room.score}
             </span>
             {room.streak > 0 && (
-              <span className="bw-pill bg-amber-100 text-amber-950">
-                <Flame className="w-3.5 h-3.5 text-orange-600" />
+              <span className="bw-pill bg-orange-50 border-orange-200 text-orange-800">
+                <Flame className="w-3.5 h-3.5 text-coral" />
                 {room.streak}
               </span>
             )}
             {room.settings.mode === 'endless' ? (
-              <span className="bw-pill bg-red-100 text-red-950">
-                <Heart className="w-3.5 h-3.5 text-bash fill-current" />
+              <span className="bw-pill bg-rose-50 border-rose-200 text-rose-800">
+                <Heart className="w-3.5 h-3.5 text-rose-500 fill-current" />
                 {room.livesRemaining}
               </span>
             ) : (
-              <span className="bw-pill bg-paper text-stone-700">
+              <span className="bw-pill bg-orange-50/70 text-muted">
                 {t.remaining}: {room.roundsRemaining}
               </span>
             )}
@@ -313,8 +313,8 @@ export function GameBoard({
 
           <div className="flex items-center gap-2 flex-wrap">
             {guesser && (
-              <div className="flex items-center gap-2 px-3 py-1 rounded-xl bg-amberpop/30 border-2 border-ink text-xs font-extrabold">
-                <Eye className="w-3.5 h-3.5" />
+              <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-gradient-to-r from-coral/15 to-peach/25 border border-orange-200 text-xs font-extrabold text-ink">
+                <Eye className="w-3.5 h-3.5 text-coral" />
                 <span>{t.guesserBadge}:</span>
                 <span>
                   {guesser.avatarEmoji} {guesser.name}
@@ -325,7 +325,7 @@ export function GameBoard({
               type="button"
               onClick={() => setPlayersModalOpen(true)}
               className={`bw-btn-ghost py-1 px-3 text-xs ${
-                disconnectedPlayers.length > 0 ? 'border-bash text-bash' : ''
+                disconnectedPlayers.length > 0 ? 'border-rose-400 text-rose-600 bg-rose-50' : ''
               }`}
             >
               <Users className="w-3.5 h-3.5" />
@@ -354,14 +354,14 @@ export function GameBoard({
 
         {/* Live Disconnected Players Alert Banner */}
         {disconnectedPlayers.length > 0 && (
-          <div className="p-2.5 rounded-xl bg-red-50 border-2 border-bash flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-red-950">
+          <div className="p-2.5 rounded-2xl bg-rose-50 border border-rose-200 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-rose-900">
             <div className="flex items-center gap-2 flex-wrap">
-              <WifiOff className="w-4 h-4 text-bash shrink-0 animate-pulse" />
+              <WifiOff className="w-4 h-4 text-rose-500 shrink-0 animate-pulse" />
               <span>{t.disconnectedBanner}</span>
               {disconnectedPlayers.map((dp) => (
                 <span
                   key={dp.id}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white border border-bash text-red-900"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white border border-rose-200 text-rose-900"
                 >
                   <span>
                     {dp.avatarEmoji} {dp.name}
@@ -370,7 +370,7 @@ export function GameBoard({
                     <button
                       type="button"
                       onClick={() => onKickPlayer(dp.id)}
-                      className="text-[11px] font-black text-white bg-bash hover:bg-red-700 rounded-full px-2 py-0.5 inline-flex items-center gap-0.5"
+                      className="text-[11px] font-black text-white bg-rose-500 hover:bg-rose-600 rounded-full px-2 py-0.5 inline-flex items-center gap-0.5"
                     >
                       <UserX className="w-3 h-3" />
                       {t.kickPlayer}
@@ -396,20 +396,20 @@ export function GameBoard({
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              className="bw-card p-8 text-center bg-amber-50 space-y-4"
+              className="bw-card p-8 text-center bg-gradient-to-b from-white to-orange-50/70 space-y-4"
             >
-              <div className="w-16 h-16 mx-auto rounded-2xl bg-amberpop border-2 border-ink shadow-card-sm flex items-center justify-center">
-                <HelpCircle className="w-9 h-9 text-ink" />
+              <div className="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-br from-coral to-peach text-white shadow-coral flex items-center justify-center">
+                <HelpCircle className="w-9 h-9" />
               </div>
               <h2 className="text-2xl sm:text-3xl font-black">
                 {t.guesserWaitingTitle}
                 {isRefillMode && (
-                  <span className="ms-2 inline-block text-sm px-2.5 py-0.5 rounded-full bg-bash text-white border border-ink align-middle">
+                  <span className="ms-2 inline-block text-sm px-3 py-0.5 rounded-full bg-rose-500 text-white align-middle">
                     {t.refillAttempt} #{round.refillRound}
                   </span>
                 )}
               </h2>
-              <p className="text-stone-700 font-semibold max-w-md mx-auto">
+              <p className="text-muted font-semibold max-w-md mx-auto">
                 {isRefillMode ? t.refillGuesserDesc : t.guesserWaitingDesc}
               </p>
 
@@ -421,7 +421,7 @@ export function GameBoard({
                     <span
                       key={g.id}
                       className={`bw-pill ${
-                        done ? 'bg-mint text-white' : 'bg-white text-stone-600'
+                        done ? 'bg-emerald-500 text-white border-transparent' : 'bg-white text-muted'
                       }`}
                     >
                       <span>{g.avatarEmoji}</span>
@@ -444,9 +444,9 @@ export function GameBoard({
               <motion.div
                 initial={{ scale: 0.94, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
-                className="bw-card p-6 sm:p-8 text-center bg-cobalt text-white relative overflow-hidden"
+                className="rounded-3xl p-6 sm:p-8 text-center bg-gradient-to-br from-coral to-peach text-white shadow-coral relative overflow-hidden"
               >
-                <div className="text-xs font-extrabold uppercase tracking-wider opacity-85 mb-2">
+                <div className="text-xs font-extrabold uppercase tracking-wider opacity-90 mb-2">
                   {t.secretWordLabel}
                   {round.secretWord?.category ? ` • ${round.secretWord.category}` : ''}
                 </div>
@@ -457,8 +457,8 @@ export function GameBoard({
 
               {/* Clue Submission Form(s) — or Locked Surviving View during Refill */}
               {isRefillMode && !needsMyRefill ? (
-                <div className="bw-card p-6 bg-emerald-50 space-y-4 text-center">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-mint text-white border-2 border-ink text-xs font-black">
+                <div className="bw-card p-6 bg-emerald-50/80 border-emerald-200 space-y-4 text-center">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500 text-white text-xs font-black">
                     <CheckCircle2 className="w-4 h-4" />
                     {t.refillAttempt} #{round.refillRound}
                   </div>
@@ -470,13 +470,13 @@ export function GameBoard({
                     {Array.from(mySubmittedSlots.entries()).map(([slot, val]) => (
                       <span
                         key={slot}
-                        className="px-4 py-2 rounded-xl bg-white border-2 border-ink shadow-card-sm font-black text-lg"
+                        className="px-4 py-2 rounded-2xl bg-white border border-emerald-200 shadow-card-sm font-black text-lg"
                       >
                         {val} ✅
                       </span>
                     ))}
                   </div>
-                  <div className="pt-3 border-t-2 border-emerald-200 flex flex-wrap justify-center gap-2">
+                  <div className="pt-3 border-t border-emerald-200 flex flex-wrap justify-center gap-2">
                     {activeGivers.map((g) => {
                       const count = round.submissionProgress[g.id] ?? 0;
                       const done = count >= round.cluesPerGiver;
@@ -484,7 +484,7 @@ export function GameBoard({
                         <span
                           key={g.id}
                           className={`bw-pill ${
-                            done ? 'bg-emerald-200 text-emerald-950' : 'bg-amber-100 text-amber-950'
+                            done ? 'bg-emerald-100 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900'
                           }`}
                         >
                           {g.avatarEmoji} {g.name}: {done ? t.lockedClueBadge : t.writingStatus}
@@ -494,29 +494,29 @@ export function GameBoard({
                   </div>
                 </div>
               ) : (
-                <div className={`bw-card p-5 sm:p-6 space-y-4 ${needsMyRefill ? 'bg-red-50/50' : ''}`}>
+                <div className={`bw-card p-5 sm:p-6 space-y-4 ${needsMyRefill ? 'bg-rose-50/70 border-rose-200' : ''}`}>
                   {needsMyRefill ? (
                     <div className="space-y-2">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="bw-pill bg-bash text-white">
+                        <span className="bw-pill bg-rose-500 text-white border-transparent">
                           {t.refillAttempt} #{round.refillRound}
                         </span>
-                        <h3 className="text-base sm:text-lg font-black text-red-950">
+                        <h3 className="text-base sm:text-lg font-black text-rose-950">
                           {t.refillTitle}
                         </h3>
                       </div>
-                      <p className="text-xs sm:text-sm font-semibold text-stone-700">
+                      <p className="text-xs sm:text-sm font-semibold text-muted">
                         {t.refillSubtitle}
                       </p>
                       {burntUniqueWords.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                          <span className="text-xs font-extrabold text-bash">
+                          <span className="text-xs font-extrabold text-rose-600">
                             {t.burntWordsLabel}
                           </span>
                           {burntUniqueWords.map((w) => (
                             <span
                               key={w}
-                              className="text-xs font-black px-2 py-0.5 rounded-lg bg-red-100 text-red-900 border border-bash line-through"
+                              className="text-xs font-black px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 line-through"
                             >
                               {w}
                             </span>
@@ -628,7 +628,7 @@ export function GameBoard({
       {room.phase === 'BASH_REVIEW' && (
         <div className="space-y-5">
           {isGuesser ? (
-            <div className="bw-card p-8 text-center bg-amber-50 space-y-4">
+            <div className="bw-card p-8 text-center bg-gradient-to-b from-white to-orange-50/70 space-y-4">
               <motion.div
                 animate={{ rotate: [-4, 4, -4] }}
                 transition={{ repeat: Infinity, duration: 1.4 }}
@@ -637,24 +637,24 @@ export function GameBoard({
                 💥
               </motion.div>
               <h2 className="text-2xl font-black">{t.reviewTitle}</h2>
-              <p className="text-stone-700 font-semibold max-w-md mx-auto">
+              <p className="text-muted font-semibold max-w-md mx-auto">
                 {t.guesserReviewWaitDesc}
               </p>
               {round.bashedCount > 0 && (
-                <div className="inline-block px-4 py-2 rounded-xl bg-bash text-white border-2 border-ink font-black">
+                <div className="inline-block px-4 py-2 rounded-2xl bg-rose-500 text-white shadow-sm font-black">
                   {round.bashedCount} {t.bashedHiddenNotice}
                 </div>
               )}
             </div>
           ) : (
             <>
-              <div className="bw-card p-5 bg-red-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="bw-card p-5 bg-rose-50/60 border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <div className="text-xs font-extrabold text-cobalt mb-0.5">
+                  <div className="text-xs font-extrabold text-coral mb-0.5">
                     {t.secretWordLabel}: <span className="text-ink">{round.secretWord?.word}</span>
                   </div>
                   <h2 className="text-xl font-black">{t.reviewTitle}</h2>
-                  <p className="text-xs sm:text-sm text-stone-600 font-semibold">
+                  <p className="text-xs sm:text-sm text-muted font-semibold">
                     {t.reviewSubtitle}
                   </p>
                 </div>
@@ -702,21 +702,21 @@ export function GameBoard({
       {room.phase === 'GUESSING' && (
         <div className="space-y-5">
           {/* Header summary */}
-          <div className="bw-card p-5 flex flex-wrap items-center justify-between gap-3 bg-emerald-50/60">
+          <div className="bw-card p-5 flex flex-wrap items-center justify-between gap-3 bg-emerald-50/60 border-emerald-200">
             <div>
               <h2 className="text-xl font-black">{t.guessPhaseTitle}</h2>
               {!isGuesser && round.secretWord && (
-                <p className="text-sm font-extrabold text-cobalt">
+                <p className="text-sm font-extrabold text-coral">
                   {t.secretWordLabel}: {round.secretWord.word}
                 </p>
               )}
             </div>
             <div className="flex items-center gap-2">
-              <span className="bw-pill bg-mint text-white">
+              <span className="bw-pill bg-emerald-500 text-white border-transparent">
                 {t.survivingClues}: {round.validCount}
               </span>
               {round.bashedCount + round.invalidCount > 0 && (
-                <span className="bw-pill bg-bash text-white">
+                <span className="bw-pill bg-rose-500 text-white border-transparent">
                   {round.bashedCount + round.invalidCount} {t.bashedHiddenNotice}
                 </span>
               )}
@@ -725,9 +725,9 @@ export function GameBoard({
 
           {/* Clue Cards */}
           {round.clues.length === 0 ? (
-            <div className="bw-card p-8 text-center bg-red-50 space-y-2">
+            <div className="bw-card p-8 text-center bg-rose-50 border-rose-200 space-y-2">
               <div className="text-4xl">💥😱</div>
-              <p className="text-base sm:text-lg font-black text-red-950">{t.allBashedNotice}</p>
+              <p className="text-base sm:text-lg font-black text-rose-950">{t.allBashedNotice}</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -746,7 +746,7 @@ export function GameBoard({
 
           {/* Guesser Action Box or Spectator Banner */}
           {isGuesser ? (
-            <form onSubmit={handleGuessSubmit} className="bw-card p-5 space-y-3 bg-amber-50">
+            <form onSubmit={handleGuessSubmit} className="bw-card p-5 space-y-3 bg-gradient-to-b from-white to-orange-50/70">
               <input
                 type="text"
                 value={guessInput}
@@ -795,10 +795,10 @@ export function GameBoard({
             animate={{ scale: 1, opacity: 1 }}
             className={`bw-card p-6 sm:p-8 text-center space-y-4 ${
               round.outcome === 'CORRECT'
-                ? 'bg-emerald-50'
+                ? 'bg-emerald-50/80 border-emerald-200'
                 : round.outcome === 'PASSED'
-                ? 'bg-amber-50'
-                : 'bg-red-50'
+                ? 'bg-amber-50/80 border-amber-200'
+                : 'bg-rose-50/80 border-rose-200'
             }`}
           >
             <h2 className="text-2xl sm:text-3xl font-black">
@@ -812,14 +812,14 @@ export function GameBoard({
             </h2>
 
             <div className="flex flex-wrap items-center justify-center gap-4">
-              <div className="px-6 py-3 rounded-2xl bg-cobalt text-white border-2 border-ink shadow-card-sm">
-                <div className="text-[11px] font-bold opacity-80">{t.secretWordLabel}</div>
+              <div className="px-6 py-3 rounded-2xl bg-gradient-to-br from-coral to-peach text-white shadow-coral">
+                <div className="text-[11px] font-bold opacity-90">{t.secretWordLabel}</div>
                 <div className="text-3xl font-black">{round.secretWord?.word}</div>
               </div>
 
               {round.guessText && (
-                <div className="px-6 py-3 rounded-2xl bg-white text-ink border-2 border-ink shadow-card-sm">
-                  <div className="text-[11px] font-bold text-stone-500">{t.guesserAnswered}</div>
+                <div className="px-6 py-3 rounded-2xl bg-white text-ink border border-orange-200 shadow-card-sm">
+                  <div className="text-[11px] font-bold text-muted">{t.guesserAnswered}</div>
                   <div className="text-3xl font-black">{round.guessText}</div>
                 </div>
               )}
@@ -922,7 +922,7 @@ export function GameBoard({
               <button
                 type="button"
                 onClick={() => setPlayersModalOpen(false)}
-                className="w-8 h-8 rounded-lg border-2 border-ink hover:bg-stone-100 flex items-center justify-center"
+                className="w-8 h-8 rounded-xl border border-orange-200 hover:bg-orange-50 flex items-center justify-center text-muted"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -932,15 +932,15 @@ export function GameBoard({
               {room.players.map((p) => (
                 <div
                   key={p.id}
-                  className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border-2 ${
+                  className={`flex items-center justify-between gap-2 p-3 rounded-2xl border ${
                     p.connected
-                      ? 'bg-paper border-ink'
-                      : 'bg-red-50 border-bash'
+                      ? 'bg-orange-50/50 border-orange-200/80'
+                      : 'bg-rose-50 border-rose-200'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span
-                      className="w-9 h-9 rounded-xl border-2 border-ink flex items-center justify-center text-lg shrink-0"
+                      className="w-9 h-9 rounded-2xl flex items-center justify-center text-lg shrink-0 shadow-sm"
                       style={{ backgroundColor: p.avatarColor }}
                     >
                       {p.avatarEmoji}
@@ -1009,11 +1009,11 @@ export function GameBoard({
             className="bw-card w-full max-w-sm p-6 space-y-4 text-center"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-100 border-2 border-ink flex items-center justify-center">
-              <LogOut className="w-6 h-6 text-ink" />
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-coral/20 to-peach/30 flex items-center justify-center">
+              <LogOut className="w-6 h-6 text-coral" />
             </div>
             <h3 className="text-lg font-black">{t.leaveGameConfirmTitle}</h3>
-            <p className="text-sm font-semibold text-stone-600">{t.leaveGameConfirmDesc}</p>
+            <p className="text-sm font-semibold text-muted">{t.leaveGameConfirmDesc}</p>
             <div className="flex items-center justify-center gap-2.5 pt-1">
               <button
                 type="button"
@@ -1050,11 +1050,11 @@ export function GameBoard({
             className="bw-card w-full max-w-sm p-6 space-y-4 text-center"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-12 h-12 mx-auto rounded-2xl bg-red-100 border-2 border-bash flex items-center justify-center">
-              <OctagonX className="w-6 h-6 text-bash" />
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-100 flex items-center justify-center">
+              <OctagonX className="w-6 h-6 text-rose-500" />
             </div>
             <h3 className="text-lg font-black">{t.endGameConfirmTitle}</h3>
-            <p className="text-sm font-semibold text-stone-600">{t.endGameConfirmDesc}</p>
+            <p className="text-sm font-semibold text-muted">{t.endGameConfirmDesc}</p>
             <div className="flex items-center justify-center gap-2.5 pt-1">
               <button
                 type="button"

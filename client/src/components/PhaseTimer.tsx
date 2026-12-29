@@ -47,16 +47,20 @@ export function PhaseTimer({ phaseEndsAt, serverNow, totalSeconds }: PhaseTimerP
 
   return (
     <div className="w-full">
-      <div className="flex items-center justify-between text-xs font-extrabold mb-1">
-        <span className={`inline-flex items-center gap-1 ${urgent ? 'text-bash animate-pulse' : 'text-stone-600'}`}>
+      <div className="flex items-center justify-between text-xs font-extrabold mb-1.5">
+        <span className={`inline-flex items-center gap-1 ${urgent ? 'text-rose-600 animate-pulse' : 'text-muted'}`}>
           <Clock className="w-3.5 h-3.5" />
           {secondsLeft}s
         </span>
       </div>
-      <div className="h-2.5 w-full rounded-full bg-stone-200 border-2 border-ink overflow-hidden">
+      <div className="h-2.5 w-full rounded-full bg-orange-100 overflow-hidden">
         <div
-          className={`h-full transition-all duration-300 ${
-            urgent ? 'bg-bash' : pct < 45 ? 'bg-amberpop' : 'bg-mint'
+          className={`h-full rounded-full transition-all duration-300 ${
+            urgent
+              ? 'bg-gradient-to-r from-rose-500 to-red-500'
+              : pct < 45
+              ? 'bg-gradient-to-r from-coral to-peach'
+              : 'bg-gradient-to-r from-emerald-500 to-teal-500'
           }`}
           style={{ width: `${pct}%` }}
         />
