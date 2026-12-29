@@ -303,11 +303,20 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
       ack?.(roomManager.kickPlayer(binding.roomCode, binding.playerId, payload.playerId));
     });
 
-    socket.on('game:start', (_payload: unknown, ack?: (res: unknown) => void) => {
-      const binding = roomManager.getSocketBinding(socket.id);
-      if (!binding) return ack?.({ ok: false, errorCode: 'NOT_IN_ROOM' });
-      ack?.(roomManager.startGame(binding.roomCode, binding.playerId));
-    });
+    socket.on(
+      'game:start',
+      (payload: { recentlySeenWordIds?: string[] } | undefined, ack?: (res: unknown) => void) => {
+        const binding = roomManager.getSocketBinding(socket.id);
+        if (!binding) return ack?.({ ok: false, errorCode: 'NOT_IN_ROOM' });
+        ack?.(
+          roomManager.startGame(
+            binding.roomCode,
+            binding.playerId,
+            payload?.recentlySeenWordIds
+          )
+        );
+      }
+    );
 
     socket.on(
       'clue:submit',

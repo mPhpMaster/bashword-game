@@ -38,6 +38,27 @@ export interface PendingRejoinInfo {
 }
 
 const SESSION_KEY = 'bashword_session_v1';
+const SEEN_WORDS_KEY = 'bashword_seen_words_v1';
+
+function loadSeenWordIds(): string[] {
+  try {
+    const raw = localStorage.getItem(SEEN_WORDS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function recordSeenWordId(wordId: string) {
+  try {
+    const list = loadSeenWordIds().filter((id) => id !== wordId);
+    list.push(wordId);
+    localStorage.setItem(SEEN_WORDS_KEY, JSON.stringify(list.slice(-350)));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function syncRoomCodeInUrl(roomCode: string | null) {
   try {
@@ -225,6 +246,9 @@ export function useBashwordSocket() {
         } else if (nextState.phase === 'GUESSING') {
           sound.playPop();
         }
+      }
+      if (nextState.currentRound?.secretWord?.id) {
+        recordSeenWordId(nextState.currentRound.secretWord.id);
       }
       prevPhaseRef.current = nextState.phase;
       setPendingRejoin(null);
@@ -467,7 +491,10 @@ export function useBashwordSocket() {
     [emitAsync]
   );
 
-  const startGame = useCallback(() => emitAsync('game:start'), [emitAsync]);
+  const startGame = useCallback(
+    () => emitAsync('game:start', { recentlySeenWordIds: loadSeenWordIds() }),
+    [emitAsync]
+  );
 
   const submitClue = useCallback(
     async (text: string, slotIndex = 0) => {

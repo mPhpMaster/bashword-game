@@ -235,7 +235,7 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   clueTimeSec: 45,
   reviewTimeSec: 25,
   guessTimeSec: 60,
-  wordPackIds: ['en-classic'],
+  wordPackIds: ['en-classic', 'en-pop'],
   allowTwoCluesForThreePlayers: true,
   replaceBashedClues: true,
   maxBashRefills: 2,

@@ -132,7 +132,11 @@ export class RoomManager {
     const code = this.generateRoomCode();
     const lang: PackLanguage = params.language ?? 'en';
     const defaultPacks =
-      lang === 'ar' ? ['ar-classic'] : lang === 'mixed' ? ['en-classic', 'ar-classic'] : ['en-classic'];
+      lang === 'ar'
+        ? ['ar-classic', 'ar-culture']
+        : lang === 'mixed'
+        ? ['en-classic', 'en-pop', 'ar-classic', 'ar-culture']
+        : ['en-classic', 'en-pop'];
 
     const playerId = crypto.randomUUID();
     const reconnectToken = crypto.randomBytes(16).toString('hex');
@@ -639,14 +643,14 @@ export class RoomManager {
       merged.guessTimeSec = 20;
     }
 
-    // Auto-select sensible packs when language changes and wordPackIds wasn't explicitly set
+    // Auto-select all packs for the chosen language when language changes and wordPackIds wasn't explicitly set
     if (patch.language && patch.language !== room.settings.language && !patch.wordPackIds) {
       merged.wordPackIds =
-        patch.language === 'en'
-          ? ['en-classic']
+        patch.language === 'ar'
+          ? ['ar-classic', 'ar-culture']
           : patch.language === 'mixed'
-          ? ['ar-classic', 'en-classic']
-          : ['ar-classic'];
+          ? ['en-classic', 'en-pop', 'ar-classic', 'ar-culture']
+          : ['en-classic', 'en-pop'];
     }
 
     room.settings = merged;
@@ -702,7 +706,11 @@ export class RoomManager {
     return { ok: true, packId };
   }
 
-  startGame(roomCode: string, requesterId: string): { ok: boolean; errorCode?: string } {
+  startGame(
+    roomCode: string,
+    requesterId: string,
+    recentlySeenWordIds?: string[]
+  ): { ok: boolean; errorCode?: string } {
     const room = this.getRoom(roomCode);
     if (!room) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
     const requester = room.players.find((p) => p.id === requesterId);
@@ -711,6 +719,15 @@ export class RoomManager {
     const activePlayers = room.players.filter((p) => p.connected);
     if (activePlayers.length < 2) {
       return { ok: false, errorCode: 'MIN_2_PLAYERS' };
+    }
+
+    // Seed cross-session recently seen words so new rooms/restarts don't repeat recent words
+    if (Array.isArray(recentlySeenWordIds)) {
+      for (const wid of recentlySeenWordIds.slice(-400)) {
+        if (typeof wid === 'string' && wid) {
+          room.usedWordIds.add(wid);
+        }
+      }
     }
 
     // Reset match state
@@ -744,10 +761,12 @@ export class RoomManager {
     );
     let candidates = pool.filter((w) => !room.usedWordIds.has(w.id));
     if (candidates.length === 0) {
-      room.usedWordIds.clear();
+      // Only clear IDs belonging to the current pool so we cycle cleanly through everything
+      for (const w of pool) room.usedWordIds.delete(w.id);
       candidates = pool;
     }
-    const picked = candidates[Math.floor(Math.random() * candidates.length)];
+    // Cryptographically uniform random pick from remaining unseen candidates
+    const picked = candidates[crypto.randomInt(candidates.length)];
     room.usedWordIds.add(picked.id);
     return picked;
   }
