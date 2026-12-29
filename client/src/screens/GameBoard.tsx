@@ -277,9 +277,9 @@ export function GameBoard({
     Boolean(round.guessText && round.secretWord && isGuessCloseMatch(round.guessText, round.secretWord));
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-5 space-y-5">
+    <div className="max-w-4xl mx-auto px-4 py-3 space-y-3.5">
       {/* Top HUD Bar */}
-      <div className="bw-card p-3.5 sm:p-4 space-y-3">
+      <div className="bw-card p-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="bw-pill bg-quizpurple text-white font-display">
@@ -438,14 +438,14 @@ export function GameBoard({
               <motion.div
                 initial={{ scale: 0.94, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
-                className="bw-purple-card px-6 pb-8 pt-11 mt-6 text-center"
+                className="bw-purple-card px-6 pb-5 pt-9 mt-5 text-center"
               >
                 <div className="bw-circle-badge absolute -top-7 left-1/2 -translate-x-1/2">?</div>
-                <div className="text-xs font-extrabold uppercase tracking-wider text-quizyellow mb-2">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-quizyellow mb-1">
                   {t.secretWordLabel}
                   {round.secretWord?.category ? ` • ${round.secretWord.category}` : ''}
                 </div>
-                <div className="text-4xl sm:text-6xl font-black tracking-tight py-1 text-white">
+                <div className="text-3xl sm:text-5xl font-black tracking-tight py-0.5 text-white">
                   {round.secretWord?.word}
                 </div>
               </motion.div>
