@@ -41,6 +41,7 @@ import { ReconnectCountdown } from '../components/ReconnectCountdown';
 interface GameBoardProps {
   room: ProjectedRoomState;
   locale: Locale;
+  inDiscord?: boolean;
   reactions: ReactionEvent[];
   onSubmitClue: (text: string, slotIndex: number) => Promise<{ ok: boolean; errorCode?: string }>;
   onToggleFlag: (clueId: string, reason: FlagReason) => Promise<{ ok: boolean }>;
@@ -59,6 +60,7 @@ interface GameBoardProps {
 export function GameBoard({
   room,
   locale,
+  inDiscord = false,
   reactions,
   onSubmitClue,
   onToggleFlag,
@@ -205,10 +207,12 @@ export function GameBoard({
                 {t.waitingForHost}
               </p>
             )}
-            <button type="button" onClick={onLeaveRoom} className="bw-btn-ghost px-5 py-3">
-              <LogOut className="w-4 h-4" />
-              {t.leaveRoom}
-            </button>
+            {!inDiscord && (
+              <button type="button" onClick={onLeaveRoom} className="bw-btn-ghost px-5 py-3">
+                <LogOut className="w-4 h-4" />
+                {t.leaveRoom}
+              </button>
+            )}
           </div>
         </motion.div>
 

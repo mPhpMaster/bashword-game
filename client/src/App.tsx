@@ -108,7 +108,7 @@ export function App() {
           <div className="max-w-md mx-auto px-4 py-16">
             <div className="bw-purple-card px-6 pb-8 pt-12 text-center space-y-4">
               <div className="bw-circle-badge absolute -top-7 left-1/2 -translate-x-1/2">
-                {socket.discord.error ? '!' : '🎮'}
+                {socket.discord.error ? '!' : socket.discordLeftRoom ? '👋' : '🎮'}
               </div>
               {socket.discord.error ? (
                 <>
@@ -116,6 +116,22 @@ export function App() {
                   <p className="text-xs font-mono bg-ink/30 rounded-xl p-3 text-quizyellow break-all" dir="ltr">
                     {socket.discord.error}
                   </p>
+                </>
+              ) : socket.discordLeftRoom ? (
+                <>
+                  <h2 className="text-2xl font-black text-white">{t.discordLeftTitle}</h2>
+                  <p className="text-sm font-semibold text-white/90 leading-relaxed">
+                    {t.discordLeftDesc}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={socket.rejoinDiscordRoom}
+                    disabled={!socket.connected || !socket.discord.session}
+                    className="bw-btn-amber px-7 py-3 text-base"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    {t.discordRejoinBtn}
+                  </button>
                 </>
               ) : (
                 <>
@@ -159,6 +175,7 @@ export function App() {
           <GameBoard
             room={socket.room}
             locale={locale}
+            inDiscord={socket.discord.inDiscord}
             reactions={socket.reactions}
             onSubmitClue={socket.submitClue}
             onToggleFlag={socket.toggleClueFlag}

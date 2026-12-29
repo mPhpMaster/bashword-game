@@ -119,10 +119,16 @@ export function useBashwordSocket() {
     participants: [],
   });
   const discordJoinedRef = useRef(false);
+  const [discordLeftRoom, setDiscordLeftRoom] = useState(false);
+  const discordLeftRef = useRef(false);
 
   useEffect(() => {
     roomRef.current = room;
   }, [room]);
+
+  useEffect(() => {
+    discordLeftRef.current = discordLeftRoom;
+  }, [discordLeftRoom]);
 
   // Initialize Discord Embedded App SDK automatically when launched inside Discord!
   useEffect(() => {
@@ -175,8 +181,10 @@ export function useBashwordSocket() {
     socket.on('connect', () => {
       setConnected(true);
       if (inDiscord) {
-        // Discord Activity handles automatic room hosting/joining via discord instanceId
-        discordJoinedRef.current = false;
+        // Discord Activity auto-joins unless the user explicitly left/was kicked
+        if (!discordLeftRef.current) {
+          discordJoinedRef.current = false;
+        }
         return;
       }
       const saved = loadSession();
@@ -253,6 +261,7 @@ export function useBashwordSocket() {
       }
       prevPhaseRef.current = nextState.phase;
       setPendingRejoin(null);
+      setDiscordLeftRoom(false);
       syncRoomCodeInUrl(nextState.code);
       setRoom(nextState);
     });
@@ -271,6 +280,10 @@ export function useBashwordSocket() {
         saveSession(null);
         syncRoomCodeInUrl(null);
         setPendingRejoin(null);
+        if (inDiscord) {
+          setDiscordLeftRoom(true);
+          discordJoinedRef.current = true;
+        }
         setRoom(null);
         prevPhaseRef.current = null;
         sound.playFail();
@@ -307,13 +320,13 @@ export function useBashwordSocket() {
     };
   }, [inDiscord]);
 
-  // Auto-host / auto-join the shared Discord Voice Channel room once both Socket & Discord SDK are ready
-  useEffect(() => {
-    if (!inDiscord || !connected || !discord.session || discordJoinedRef.current) return;
+  const joinDiscordActivityRoom = useCallback(() => {
     const socket = socketRef.current;
-    if (!socket) return;
+    if (!inDiscord || !socket?.connected || !discord.session) return;
 
     discordJoinedRef.current = true;
+    discordLeftRef.current = false;
+    setDiscordLeftRoom(false);
     const savedLocale = localStorage.getItem('bashword_locale') === 'ar' ? 'ar' : 'en';
 
     socket.emit(
@@ -339,7 +352,15 @@ export function useBashwordSocket() {
         }
       }
     );
-  }, [inDiscord, connected, discord.session]);
+  }, [inDiscord, discord.session]);
+
+  // Auto-host / auto-join the shared Discord Voice Channel room once both Socket & Discord SDK are ready
+  useEffect(() => {
+    if (!inDiscord || !connected || !discord.session || discordJoinedRef.current || discordLeftRoom) {
+      return;
+    }
+    joinDiscordActivityRoom();
+  }, [inDiscord, connected, discord.session, discordLeftRoom, joinDiscordActivityRoom]);
 
   const openDiscordInvite = useCallback(async () => {
     if (!discord.session?.sdk) return;
@@ -469,12 +490,17 @@ export function useBashwordSocket() {
     saveSession(null);
     syncRoomCodeInUrl(null);
     setPendingRejoin(null);
+    if (inDiscord) {
+      discordLeftRef.current = true;
+      discordJoinedRef.current = true;
+      setDiscordLeftRoom(true);
+    }
     if (socketRef.current?.connected) {
       socketRef.current.emit('room:leave');
     }
     setRoom(null);
     prevPhaseRef.current = null;
-  }, []);
+  }, [inDiscord]);
 
   const updateSettings = useCallback(
     (patch: Partial<RoomSettings>) => emitAsync('room:settings:update', patch),
@@ -548,6 +574,8 @@ export function useBashwordSocket() {
     connected,
     room,
     discord,
+    discordLeftRoom,
+    rejoinDiscordRoom: joinDiscordActivityRoom,
     openDiscordInvite,
     pendingRejoin,
     reactions,
