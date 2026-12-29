@@ -16,6 +16,20 @@ export interface DiscordSession {
   participants: DiscordParticipant[];
 }
 
+let activeDiscordSdk: DiscordSDK | null = null;
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (activeDiscordSdk) {
+    try {
+      await activeDiscordSdk.commands.openExternalLink({ url });
+      return;
+    } catch {
+      // fallback to window.open
+    }
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
 export function isRunningInDiscord(): boolean {
   if (typeof window === 'undefined') return false;
   const params = new URLSearchParams(window.location.search);
@@ -97,6 +111,7 @@ export async function initDiscordActivity(
 ): Promise<DiscordSession> {
   const clientId = await resolveDiscordClientId();
   const discordSdk = new DiscordSDK(clientId);
+  activeDiscordSdk = discordSdk;
 
   await withTimeout(discordSdk.ready(), 12000, 'DISCORD_SDK_READY_TIMEOUT');
 

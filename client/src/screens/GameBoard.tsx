@@ -35,6 +35,7 @@ import { PhaseTimer } from '../components/PhaseTimer';
 import { ClueCard } from '../components/ClueCard';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { ReactionBar } from '../components/ReactionBar';
+import { SearchWordButton } from '../components/SearchWordButton';
 
 interface GameBoardProps {
   room: ProjectedRoomState;
@@ -224,6 +225,7 @@ export function GameBoard({
                   <div className="flex items-center gap-2">
                     <span className="font-display font-black text-muted">#{h.roundNumber}</span>
                     <span className="font-black text-base">{h.secretWord}</span>
+                    <SearchWordButton word={h.secretWord} locale={locale} size="xs" />
                     <span className="text-xs font-bold text-muted">
                       ({g?.avatarEmoji} {g?.name})
                     </span>
@@ -449,8 +451,18 @@ export function GameBoard({
                   {t.secretWordLabel}
                   {round.secretWord?.category ? ` • ${round.secretWord.category}` : ''}
                 </div>
-                <div className="text-3xl sm:text-5xl font-black tracking-tight py-0.5 text-white">
-                  {round.secretWord?.word}
+                <div className="flex items-center justify-center gap-3 py-0.5">
+                  <span className="text-3xl sm:text-5xl font-black tracking-tight text-white">
+                    {round.secretWord?.word}
+                  </span>
+                  {round.secretWord?.word && (
+                    <SearchWordButton
+                      word={round.secretWord.word}
+                      locale={locale}
+                      size="md"
+                      tone="on-purple"
+                    />
+                  )}
                 </div>
               </motion.div>
 
@@ -469,9 +481,10 @@ export function GameBoard({
                     {Array.from(mySubmittedSlots.entries()).map(([slot, val]) => (
                       <span
                         key={slot}
-                        className="px-4 py-2 rounded-2xl bg-quizyellow border-2 border-ink shadow-card-sm font-black text-lg text-ink"
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-quizyellow border-2 border-ink shadow-card-sm font-black text-lg text-ink"
                       >
-                        {val} ✅
+                        <span>{val} ✅</span>
+                        {val && <SearchWordButton word={val} locale={locale} size="xs" tone="on-yellow" />}
                       </span>
                     ))}
                   </div>
@@ -515,9 +528,10 @@ export function GameBoard({
                           {burntUniqueWords.map((w) => (
                             <span
                               key={w}
-                              className="text-xs font-black px-2.5 py-0.5 rounded-full bg-bash text-white border border-ink line-through"
+                              className="inline-flex items-center gap-1 text-xs font-black px-2.5 py-0.5 rounded-full bg-bash text-white border border-ink"
                             >
-                              {w}
+                              <span className="line-through">{w}</span>
+                              <SearchWordButton word={w} locale={locale} size="xs" />
                             </span>
                           ))}
                         </div>
@@ -643,8 +657,12 @@ export function GameBoard({
             <>
               <div className="bw-purple-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <div className="text-xs font-extrabold text-quizyellow mb-0.5">
-                    {t.secretWordLabel}: <span className="text-white">{round.secretWord?.word}</span>
+                  <div className="text-xs font-extrabold text-quizyellow mb-0.5 flex items-center gap-1.5 flex-wrap">
+                    <span>{t.secretWordLabel}:</span>
+                    <span className="text-white">{round.secretWord?.word}</span>
+                    {round.secretWord?.word && (
+                      <SearchWordButton word={round.secretWord.word} locale={locale} size="xs" tone="on-purple" />
+                    )}
                   </div>
                   <h2 className="text-xl font-black text-white">{t.reviewTitle}</h2>
                   <p className="text-xs sm:text-sm text-white/85 font-semibold">
@@ -700,8 +718,9 @@ export function GameBoard({
             <div>
               <h2 className="text-xl font-black text-white">{t.guessPhaseTitle}</h2>
               {!isGuesser && round.secretWord && (
-                <p className="text-sm font-extrabold text-quizyellow">
-                  {t.secretWordLabel}: {round.secretWord.word}
+                <p className="text-sm font-extrabold text-quizyellow flex items-center gap-1.5 flex-wrap">
+                  <span>{t.secretWordLabel}: {round.secretWord.word}</span>
+                  <SearchWordButton word={round.secretWord.word} locale={locale} size="xs" tone="on-purple" />
                 </p>
               )}
             </div>
@@ -811,13 +830,21 @@ export function GameBoard({
             <div className="flex flex-wrap items-center justify-center gap-4">
               <div className="px-6 py-3 rounded-2xl bg-quizyellow text-ink border-2 border-ink shadow-card-sm">
                 <div className="text-[11px] font-extrabold opacity-80">{t.secretWordLabel}</div>
-                <div className="text-3xl font-black">{round.secretWord?.word}</div>
+                <div className="flex items-center justify-center gap-2 mt-0.5">
+                  <span className="text-3xl font-black">{round.secretWord?.word}</span>
+                  {round.secretWord?.word && (
+                    <SearchWordButton word={round.secretWord.word} locale={locale} size="sm" tone="on-yellow" />
+                  )}
+                </div>
               </div>
 
               {round.guessText && (
                 <div className="px-6 py-3 rounded-2xl bg-white text-ink border-2 border-ink shadow-card-sm">
                   <div className="text-[11px] font-bold text-muted">{t.guesserAnswered}</div>
-                  <div className="text-3xl font-black">{round.guessText}</div>
+                  <div className="flex items-center justify-center gap-2 mt-0.5">
+                    <span className="text-3xl font-black">{round.guessText}</span>
+                    <SearchWordButton word={round.guessText} locale={locale} size="sm" />
+                  </div>
                 </div>
               )}
             </div>

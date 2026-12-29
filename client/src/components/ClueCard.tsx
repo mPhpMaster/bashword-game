@@ -3,6 +3,7 @@ import { AlertTriangle, Ban, Flame, Check } from 'lucide-react';
 import { FlagReason, Locale, Player, ProjectedClue } from '@bashword/shared';
 import { getT } from '../i18n';
 import { PlayerAvatar } from './PlayerAvatar';
+import { SearchWordButton } from './SearchWordButton';
 
 interface ClueCardProps {
   clue: ProjectedClue;
@@ -94,8 +95,8 @@ export function ClueCard({
         </span>
       </div>
 
-      {/* Main Clue Text */}
-      <div className="py-2 text-center">
+      {/* Main Clue Text + Google Search icon */}
+      <div className="py-2 flex items-center justify-center gap-2">
         <span
           className={`text-2xl sm:text-3xl font-black tracking-tight break-words ${
             isEliminated ? 'line-through decoration-4 decoration-ink opacity-85' : ''
@@ -103,6 +104,14 @@ export function ClueCard({
         >
           {clue.rawText}
         </span>
+        {clue.rawText && (
+          <SearchWordButton
+            word={clue.rawText}
+            locale={locale}
+            size="sm"
+            tone="on-yellow"
+          />
+        )}
       </div>
 
       {/* Soft Warnings */}
