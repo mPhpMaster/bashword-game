@@ -101,65 +101,52 @@ export function HomeScreen({
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8 sm:py-12">
-      {/* Hero Banner */}
-      <div className="text-center mb-8 sm:mb-10">
-        <div className="inline-flex items-center justify-center gap-2.5 mb-4" dir="ltr">
-          <motion.span
-            initial={{ x: -20, rotate: -4 }}
-            animate={{ x: 0, rotate: -2 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 18 }}
-            className="px-5 py-2.5 rounded-3xl bg-gradient-to-br from-coral to-peach text-white shadow-coral font-display text-3xl sm:text-5xl font-black tracking-tight"
-          >
-            BASH
-          </motion.span>
-          <motion.span
-            initial={{ scale: 0 }}
-            animate={{ scale: [0, 1.3, 1] }}
-            transition={{ delay: 0.15, duration: 0.35 }}
-            className="text-2xl sm:text-3xl"
-          >
-            💥
-          </motion.span>
-          <motion.span
-            initial={{ x: 20, rotate: 4 }}
-            animate={{ x: 0, rotate: 2 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 18 }}
-            className="px-5 py-2.5 rounded-3xl bg-white text-ink border border-orange-200 shadow-card font-display text-3xl sm:text-5xl font-black tracking-tight"
-          >
-            WORD
-          </motion.span>
-        </div>
+      {/* Hero Banner — Quiz Time Inspired 3D Block Title + Purple Card with Floating Yellow '?' Badge */}
+      <div className="text-center mb-7">
+        <motion.h1
+          initial={{ y: -12, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ type: 'spring', stiffness: 260, damping: 18 }}
+          dir="ltr"
+          className="font-display font-black text-5xl sm:text-7xl tracking-wider bw-3d-title select-none mb-9"
+        >
+          BASH WORD
+        </motion.h1>
 
-        <p className="text-lg sm:text-xl font-extrabold text-ink mb-2">{t.tagline}</p>
-        <p className="text-sm sm:text-base text-muted font-semibold max-w-xl mx-auto leading-relaxed">
-          {t.heroDesc}
-        </p>
+        {/* Signature Purple Hero Card with Floating Yellow Circle '?' Badge */}
+        <div className="bw-purple-card max-w-xl mx-auto px-5 pb-5 pt-10">
+          <div className="bw-circle-badge absolute -top-7 left-1/2 -translate-x-1/2">?</div>
+          <p className="text-lg sm:text-xl font-black text-white mb-1.5">{t.tagline}</p>
+          <p className="text-xs sm:text-sm text-white/90 font-semibold leading-relaxed">
+            {t.heroDesc}
+          </p>
 
-        {/* Mini Interactive Example Strip */}
-        <div className="mt-5 inline-flex flex-wrap items-center justify-center gap-2 bg-white/90 border border-orange-200/80 rounded-2xl px-4 py-2.5 shadow-card-sm text-xs sm:text-sm font-extrabold">
-          <span className="px-3 py-1 rounded-xl bg-gradient-to-r from-coral/15 to-peach/20 text-orange-900">
-            {locale === 'ar' ? 'الكلمة: بطريق' : 'Word: PENGUIN'}
-          </span>
-          <span className="px-3 py-1 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 line-through">
-            {locale === 'ar' ? 'ثلج 💥' : 'ICE 💥'}
-          </span>
-          <span className="px-3 py-1 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 line-through">
-            {locale === 'ar' ? 'الثلج 💥' : 'ICE 💥'}
-          </span>
-          <span className="px-3 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800">
-            {locale === 'ar' ? 'بدلة ✅' : 'TUXEDO ✅'}
-          </span>
-          <span className="px-3 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800">
-            {locale === 'ar' ? 'طائر ✅' : 'FLIGHTLESS ✅'}
-          </span>
+          {/* Mini Interactive Example Strip */}
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs font-black">
+            <span className="px-3 py-1 rounded-full bg-white text-ink border-2 border-ink">
+              {locale === 'ar' ? 'الكلمة: بطريق' : 'Word: PENGUIN'}
+            </span>
+            <span className="px-3 py-1 rounded-full bg-bash text-white border-2 border-ink line-through">
+              {locale === 'ar' ? 'ثلج 💥' : 'ICE 💥'}
+            </span>
+            <span className="px-3 py-1 rounded-full bg-bash text-white border-2 border-ink line-through">
+              {locale === 'ar' ? 'الثلج 💥' : 'ICE 💥'}
+            </span>
+            <span className="px-3 py-1 rounded-full bg-quizyellow text-ink border-2 border-ink">
+              {locale === 'ar' ? 'بدلة ✅' : 'TUXEDO ✅'}
+            </span>
+            <span className="px-3 py-1 rounded-full bg-quizyellow text-ink border-2 border-ink">
+              {locale === 'ar' ? 'طائر ✅' : 'FLIGHTLESS ✅'}
+            </span>
+          </div>
         </div>
       </div>
 
       {/* Main Entry Card */}
-      <div className="bw-card p-6 sm:p-8 max-w-xl mx-auto">
+      <div className="bw-card p-6 sm:p-7 max-w-xl mx-auto">
         {error && (
-          <div className="mb-4 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-bold flex items-center gap-2">
-            <Zap className="w-4 h-4 shrink-0 text-rose-500" />
+          <div className="mb-4 p-3 rounded-2xl bg-bash text-white border-2 border-ink text-sm font-extrabold flex items-center gap-2">
+            <Zap className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
@@ -186,10 +173,10 @@ export function HomeScreen({
                 key={em}
                 type="button"
                 onClick={() => setAvatar(em)}
-                className={`h-10 rounded-xl border text-lg flex items-center justify-center transition-all ${
+                className={`h-10 rounded-xl border-2 text-lg flex items-center justify-center transition-all ${
                   avatar === em
-                    ? 'border-coral bg-gradient-to-br from-coral/20 to-peach/30 shadow-card-sm scale-110 ring-2 ring-coral/40'
-                    : 'border-orange-200/80 bg-orange-50/40 hover:border-coral/50'
+                    ? 'border-ink bg-quizyellow shadow-card-sm scale-105'
+                    : 'border-ink/25 bg-[#F5F3FA] hover:border-ink'
                 }`}
               >
                 {em}
@@ -223,11 +210,11 @@ export function HomeScreen({
           </div>
 
           <div className="relative flex items-center justify-center my-2">
-            <div className="border-t border-orange-200 w-full" />
-            <span className="bg-white px-3 text-xs font-extrabold text-muted uppercase">
+            <div className="border-t-2 border-dashed border-ink/20 w-full" />
+            <span className="bg-white px-3 text-xs font-black text-muted uppercase">
               {locale === 'ar' ? 'أو' : 'OR'}
             </span>
-            <div className="border-t border-orange-200 w-full" />
+            <div className="border-t-2 border-dashed border-ink/20 w-full" />
           </div>
 
           <form onSubmit={handleJoin} className="flex flex-col sm:flex-row gap-2.5">
@@ -252,11 +239,11 @@ export function HomeScreen({
           </form>
         </div>
 
-        <div className="mt-6 pt-4 border-t border-orange-100 flex items-center justify-between text-xs font-bold text-muted">
+        <div className="mt-6 pt-4 border-t-2 border-ink/10 flex items-center justify-between text-xs font-bold text-muted">
           <span className="inline-flex items-center gap-1.5">
             <span
-              className={`w-2.5 h-2.5 rounded-full ${
-                connected ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]' : 'bg-rose-500 animate-pulse'
+              className={`w-2.5 h-2.5 rounded-full border border-ink ${
+                connected ? 'bg-mint' : 'bg-bash animate-pulse'
               }`}
             />
             {connected

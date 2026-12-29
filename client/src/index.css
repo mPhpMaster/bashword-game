@@ -4,52 +4,78 @@
 
 @layer base {
   body {
-    @apply text-ink font-sans antialiased selection:bg-coral/20;
-    background-color: #fff7f0;
-    background-image:
-      radial-gradient(circle at 12% 8%, rgba(255, 153, 102, 0.22) 0%, transparent 40%),
-      radial-gradient(circle at 88% 15%, rgba(236, 72, 153, 0.12) 0%, transparent 38%),
-      radial-gradient(circle at 50% 100%, rgba(251, 146, 60, 0.16) 0%, transparent 50%),
-      linear-gradient(155deg, #fff8f2 0%, #ffe8db 100%);
-    background-attachment: fixed;
+    @apply text-ink font-sans antialiased selection:bg-quizyellow/60;
+    background-color: #f5f3fa;
+    /* Repeating subtle lavender chevron/zigzag pattern inspired by Quiz Time */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='32' viewBox='0 0 64 32'%3E%3Cpath d='M0 16 L16 4 L32 16 L48 4 L64 16' fill='none' stroke='%23E5E0F5' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M0 32 L16 20 L32 32 L48 20 L64 32' fill='none' stroke='%23E5E0F5' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-size: 64px 32px;
     min-height: 100vh;
   }
 }
 
+/* Iconic 3D Comic Pop Block Title (white fill, bold black stroke, extruded 3D black shadow) */
+.bw-3d-title {
+  color: #ffffff;
+  -webkit-text-stroke: 2.5px #141414;
+  paint-order: stroke fill;
+  text-shadow:
+    0 2px 0 #141414,
+    0 4px 0 #141414,
+    0 6px 0 #141414,
+    0 8px 0 #141414;
+}
+
+.bw-3d-title-sm {
+  color: #ffffff;
+  -webkit-text-stroke: 1.8px #141414;
+  paint-order: stroke fill;
+  text-shadow:
+    0 1.5px 0 #141414,
+    0 3px 0 #141414;
+}
+
 @layer components {
   .bw-card {
-    @apply bg-white/95 backdrop-blur-sm border border-orange-200/80 rounded-3xl shadow-card;
+    @apply bg-white border-2 border-ink rounded-2xl shadow-card;
+  }
+
+  .bw-purple-card {
+    @apply bg-quizpurple text-white border-2 border-ink rounded-2xl shadow-card relative;
+  }
+
+  .bw-circle-badge {
+    @apply w-14 h-14 rounded-full bg-quizyellow border-2 border-ink text-ink font-black text-2xl flex items-center justify-center shadow-card-sm;
   }
 
   .bw-btn {
-    @apply inline-flex items-center justify-center gap-2 font-extrabold rounded-2xl px-4 py-2.5 transition-all duration-150 select-none disabled:bg-stone-200 disabled:text-stone-400 disabled:from-stone-200 disabled:to-stone-200 disabled:shadow-none disabled:cursor-not-allowed active:scale-[0.98];
+    @apply inline-flex items-center justify-center gap-2 font-extrabold border-2 border-ink rounded-2xl px-4 py-2.5 shadow-card-sm transition-all duration-100 select-none disabled:bg-stone-200 disabled:text-stone-500 disabled:border-stone-400 disabled:shadow-none disabled:cursor-not-allowed hover:-translate-y-0.5 active:translate-y-[2px] active:shadow-none;
   }
 
   .bw-btn-primary {
-    @apply bw-btn bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-violet hover:brightness-105 hover:-translate-y-0.5;
+    @apply bw-btn bg-quizpurple text-white hover:bg-quizpurpledark;
   }
 
   .bw-btn-amber {
-    @apply bw-btn bg-gradient-to-r from-coral to-peach text-white shadow-coral hover:brightness-105 hover:-translate-y-0.5;
+    @apply bw-btn bg-quizyellow text-ink hover:bg-quizyellowhover;
   }
 
   .bw-btn-mint {
-    @apply bw-btn bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-card-sm hover:brightness-105 hover:-translate-y-0.5;
+    @apply bw-btn bg-mint text-ink hover:brightness-105;
   }
 
   .bw-btn-bash {
-    @apply bw-btn bg-gradient-to-r from-rose-500 to-red-500 text-white shadow-card-sm hover:brightness-105 hover:-translate-y-0.5;
+    @apply bw-btn bg-bash text-white hover:brightness-105;
   }
 
   .bw-btn-ghost {
-    @apply bw-btn bg-white text-ink border border-orange-200/90 shadow-card-sm hover:bg-orange-50 hover:border-orange-300;
+    @apply bw-btn bg-white text-ink hover:bg-[#F5F3FA];
   }
 
   .bw-input {
-    @apply w-full bg-white border border-orange-200 rounded-2xl px-4 py-3 text-base font-bold text-ink placeholder:text-muted/60 outline-none shadow-sm focus:ring-4 focus:ring-coral/20 focus:border-coral transition-all;
+    @apply w-full bg-white border-2 border-ink rounded-2xl px-4 py-3 text-base font-bold text-ink placeholder:text-muted/60 outline-none focus:ring-4 focus:ring-quizpurple/25 focus:border-quizpurple transition-all;
   }
 
   .bw-pill {
-    @apply inline-flex items-center gap-1.5 text-xs font-extrabold rounded-full px-3 py-1 border border-orange-200/70;
+    @apply inline-flex items-center gap-1.5 text-xs font-extrabold border-2 border-ink rounded-full px-3 py-1;
   }
 }

@@ -46,24 +46,26 @@ export function PhaseTimer({ phaseEndsAt, serverNow, totalSeconds }: PhaseTimerP
   const urgent = secondsLeft <= 8;
 
   return (
-    <div className="w-full">
-      <div className="flex items-center justify-between text-xs font-extrabold mb-1.5">
-        <span className={`inline-flex items-center gap-1 ${urgent ? 'text-rose-600 animate-pulse' : 'text-muted'}`}>
-          <Clock className="w-3.5 h-3.5" />
-          {secondsLeft}s
-        </span>
-      </div>
-      <div className="h-2.5 w-full rounded-full bg-orange-100 overflow-hidden">
+    <div className="w-full flex items-center gap-3">
+      <div className="h-3 flex-1 rounded-full bg-[#EAE5F7] border-2 border-ink overflow-hidden">
         <div
-          className={`h-full rounded-full transition-all duration-300 ${
-            urgent
-              ? 'bg-gradient-to-r from-rose-500 to-red-500'
-              : pct < 45
-              ? 'bg-gradient-to-r from-coral to-peach'
-              : 'bg-gradient-to-r from-emerald-500 to-teal-500'
+          className={`h-full transition-all duration-300 ${
+            urgent ? 'bg-bash' : pct < 45 ? 'bg-quizyellow' : 'bg-mint'
           }`}
           style={{ width: `${pct}%` }}
         />
+      </div>
+      <div
+        className={`w-10 h-10 shrink-0 rounded-full border-2 flex items-center justify-center font-display font-black text-sm shadow-card-sm ${
+          urgent
+            ? 'bg-bash text-white border-ink animate-pulse'
+            : 'bg-white text-ink border-ink ring-2 ring-bash/60'
+        }`}
+      >
+        <span className="sr-only">
+          <Clock className="w-3 h-3" />
+        </span>
+        {secondsLeft}
       </div>
     </div>
   );

@@ -14,10 +14,10 @@ interface ClueCardProps {
 }
 
 const BASH_GROUP_COLORS = [
-  'bg-rose-50/95 border-rose-300 text-rose-950',
-  'bg-orange-50/95 border-orange-300 text-orange-950',
-  'bg-pink-50/95 border-pink-300 text-pink-950',
-  'bg-amber-50/95 border-amber-300 text-amber-950',
+  'bg-bash text-white border-ink',
+  'bg-orange-400 text-ink border-ink',
+  'bg-pink-400 text-ink border-ink',
+  'bg-rose-400 text-white border-ink',
 ];
 
 function getGroupIndex(groupId?: string): number {
@@ -42,11 +42,12 @@ export function ClueCard({
   const myVote = clue.flagVotes[youId];
   const voteCount = Object.keys(clue.flagVotes).length;
 
+  // Signature Quiz-Pop yellow pill cards for surviving clues!
   const groupStyle = isBashed
     ? BASH_GROUP_COLORS[getGroupIndex(clue.bashGroupId)]
     : isInvalid
-    ? 'bg-stone-100 border-stone-300 text-stone-600'
-    : 'bg-white border-emerald-200 text-ink';
+    ? 'bg-stone-200 border-ink text-stone-700'
+    : 'bg-quizyellow border-ink text-ink';
 
   return (
     <motion.div
@@ -54,35 +55,37 @@ export function ClueCard({
       initial={{ opacity: 0, scale: 0.9 }}
       animate={
         isBashed
-          ? { opacity: 0.94, scale: 1, x: [0, -5, 5, -3, 3, 0] }
+          ? { opacity: 0.95, scale: 1, x: [0, -5, 5, -3, 3, 0] }
           : { opacity: 1, scale: 1, x: 0 }
       }
       transition={{ duration: 0.35 }}
-      className={`relative rounded-2xl border p-4 shadow-card-sm flex flex-col justify-between gap-2.5 ${groupStyle}`}
+      className={`relative rounded-2xl border-2 p-4 shadow-card-sm flex flex-col justify-between gap-2.5 ${groupStyle}`}
     >
       {/* Top Row: Author & Status Badge */}
       <div className="flex items-center justify-between gap-2">
         {showAuthor && author ? (
           <div className="flex items-center gap-2 min-w-0">
             <span
-              className="w-7 h-7 rounded-full flex items-center justify-center text-xs shrink-0 shadow-sm"
+              className="w-7 h-7 rounded-full border-2 border-ink flex items-center justify-center text-xs shrink-0"
               style={{ backgroundColor: author.avatarColor }}
             >
               {author.avatarEmoji}
             </span>
-            <span className="text-xs font-extrabold truncate text-muted">{author.name}</span>
+            <span className="text-xs font-extrabold truncate">{author.name}</span>
           </div>
         ) : (
-          <span className="text-xs font-bold text-muted/60">#{clue.slotIndex + 1}</span>
+          <span className="w-7 h-7 rounded-full bg-white border-2 border-ink text-xs font-black flex items-center justify-center text-ink">
+            {String.fromCharCode(65 + (clue.slotIndex % 26))}
+          </span>
         )}
 
         <span
-          className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full shrink-0 ${
+          className={`text-[11px] font-black px-2.5 py-0.5 rounded-full border-2 border-ink shrink-0 ${
             clue.status === 'VALID'
-              ? 'bg-emerald-100 text-emerald-800'
+              ? 'bg-mint text-ink'
               : isBashed
-              ? 'bg-rose-500 text-white'
-              : 'bg-stone-600 text-white'
+              ? 'bg-white text-bash'
+              : 'bg-ink text-white'
           }`}
         >
           {clue.status === 'VALID'
@@ -99,7 +102,7 @@ export function ClueCard({
       <div className="py-2 text-center">
         <span
           className={`text-2xl sm:text-3xl font-black tracking-tight break-words ${
-            isEliminated ? 'line-through decoration-4 decoration-rose-400 opacity-70' : ''
+            isEliminated ? 'line-through decoration-4 decoration-ink opacity-85' : ''
           }`}
         >
           {clue.rawText}
@@ -112,9 +115,9 @@ export function ClueCard({
           {clue.warnings.map((w) => (
             <span
               key={w}
-              className="inline-flex items-center gap-1 text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 rounded-full px-2.5 py-0.5"
+              className="inline-flex items-center gap-1 text-[11px] font-extrabold bg-white text-ink border-2 border-ink rounded-full px-2.5 py-0.5"
             >
-              <AlertTriangle className="w-3 h-3 shrink-0" />
+              <AlertTriangle className="w-3 h-3 shrink-0 text-bash" />
               {w === 'SIMILAR'
                 ? t.warnSimilar
                 : w === 'CROSS_SCRIPT'
@@ -127,15 +130,15 @@ export function ClueCard({
 
       {/* Review Actions (Clue-givers during BASH_REVIEW) */}
       {canReview && clue.status !== 'AUTO_BASHED' && onToggleFlag && (
-        <div className="pt-2 border-t border-orange-100 flex items-center justify-between gap-2">
+        <div className="pt-2 border-t-2 border-ink/20 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => onToggleFlag(clue.id, 'BASH')}
-              className={`text-xs font-extrabold px-2.5 py-1 rounded-xl border inline-flex items-center gap-1 transition-colors ${
+              className={`text-xs font-extrabold px-2.5 py-1 rounded-xl border-2 border-ink inline-flex items-center gap-1 transition-colors ${
                 myVote === 'BASH'
-                  ? 'bg-rose-500 text-white border-rose-500'
-                  : 'bg-white text-ink border-orange-200 hover:bg-rose-50'
+                  ? 'bg-bash text-white'
+                  : 'bg-white text-ink hover:bg-red-50'
               }`}
             >
               <Flame className="w-3.5 h-3.5" />
@@ -144,10 +147,10 @@ export function ClueCard({
             <button
               type="button"
               onClick={() => onToggleFlag(clue.id, 'OTHER')}
-              className={`text-xs font-extrabold px-2.5 py-1 rounded-xl border inline-flex items-center gap-1 transition-colors ${
+              className={`text-xs font-extrabold px-2.5 py-1 rounded-xl border-2 border-ink inline-flex items-center gap-1 transition-colors ${
                 myVote && myVote !== 'BASH'
-                  ? 'bg-ink text-white border-ink'
-                  : 'bg-white text-ink border-orange-200 hover:bg-orange-50'
+                  ? 'bg-ink text-white'
+                  : 'bg-white text-ink hover:bg-stone-100'
               }`}
             >
               <Ban className="w-3.5 h-3.5" />
@@ -155,7 +158,7 @@ export function ClueCard({
             </button>
           </div>
           {voteCount > 0 && (
-            <span className="text-[11px] font-black text-rose-600 inline-flex items-center gap-0.5">
+            <span className="text-[11px] font-black bg-white text-bash border border-ink rounded-full px-2 py-0.5 inline-flex items-center gap-0.5">
               <Check className="w-3 h-3" /> {voteCount}
             </span>
           )}

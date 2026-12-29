@@ -101,18 +101,18 @@ export function LobbyScreen({
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-6 space-y-6">
-      {/* Room Header Banner */}
-      <div className="bw-card p-5 flex flex-col sm:flex-row items-center justify-between gap-4 bg-gradient-to-r from-white via-orange-50/60 to-rose-50/50">
+      {/* Room Header Banner — Signature Purple Quiz Card */}
+      <div className="bw-purple-card p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <div className="px-5 py-2.5 rounded-2xl bg-gradient-to-br from-coral to-peach text-white shadow-coral text-center">
-            <div className="text-[10px] font-bold uppercase opacity-90">{t.roomCode}</div>
+          <div className="px-5 py-2 rounded-2xl bg-quizyellow text-ink border-2 border-ink shadow-card-sm text-center">
+            <div className="text-[10px] font-black uppercase opacity-80">{t.roomCode}</div>
             <div className="font-display text-3xl font-black tracking-widest" dir="ltr">
               {room.code}
             </div>
           </div>
           <div>
-            <h1 className="text-xl font-black text-ink">{t.lobbyTitle}</h1>
-            <p className="text-sm text-muted font-semibold">
+            <h1 className="text-xl font-black text-white">{t.lobbyTitle}</h1>
+            <p className="text-sm text-white/85 font-bold">
               {connectedCount} / 12 {t.players}
             </p>
           </div>
@@ -131,7 +131,7 @@ export function LobbyScreen({
       </div>
 
       {error && (
-        <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 font-bold text-sm">
+        <div className="p-3.5 rounded-2xl bg-bash text-white border-2 border-ink font-extrabold text-sm">
           {error}
         </div>
       )}
@@ -161,15 +161,15 @@ export function LobbyScreen({
               {room.players.map((p) => (
                 <div
                   key={p.id}
-                  className={`flex items-center justify-between p-3 rounded-2xl border ${
+                  className={`flex items-center justify-between p-3 rounded-2xl border-2 ${
                     p.connected
-                      ? 'bg-orange-50/50 border-orange-200/80'
-                      : 'bg-stone-100 border-stone-200 opacity-60'
+                      ? 'bg-[#F5F3FA] border-ink'
+                      : 'bg-stone-100 border-stone-300 opacity-65'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span
-                      className="w-10 h-10 rounded-2xl flex items-center justify-center text-xl shrink-0 shadow-sm"
+                      className="w-10 h-10 rounded-xl border-2 border-ink flex items-center justify-center text-xl shrink-0"
                       style={{ backgroundColor: p.avatarColor }}
                     >
                       {p.avatarEmoji}
@@ -178,28 +178,28 @@ export function LobbyScreen({
                       <div className="font-extrabold truncate flex items-center gap-1.5">
                         <span>{p.name}</span>
                         {p.id === room.youId && (
-                          <span className="text-[10px] bg-violet-600 text-white px-2 py-0.5 rounded-full">
+                          <span className="text-[10px] bg-quizpurple text-white border border-ink px-2 py-0.5 rounded-full">
                             {t.you}
                           </span>
                         )}
                         {p.isBot && (
-                          <span className="text-[10px] bg-ink text-white px-2 py-0.5 rounded-full inline-flex items-center gap-0.5">
+                          <span className="text-[10px] bg-quizyellow text-ink border border-ink px-2 py-0.5 rounded-full inline-flex items-center gap-0.5">
                             <Bot className="w-3 h-3" /> {t.botBadge}
                           </span>
                         )}
                       </div>
                       <div className="flex items-center gap-1.5 text-xs font-bold text-muted">
                         {p.isHost && (
-                          <span className="inline-flex items-center gap-1 text-orange-600">
+                          <span className="inline-flex items-center gap-1 text-quizpurple">
                             <Crown className="w-3.5 h-3.5" /> {t.host}
                           </span>
                         )}
                         {p.isBot && p.botPersonality && (
-                          <span className="text-violet-600">
+                          <span className="text-ink/70">
                             {t.botPersonality[p.botPersonality]}
                           </span>
                         )}
-                        {!p.connected && <span className="text-rose-600">{t.offline}</span>}
+                        {!p.connected && <span className="text-bash">{t.offline}</span>}
                       </div>
                     </div>
                   </div>
@@ -219,7 +219,7 @@ export function LobbyScreen({
             </div>
 
             {connectedCount < 2 && (
-              <div className="mt-4 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-extrabold">
+              <div className="mt-4 p-3 rounded-2xl bg-quizyellow/45 border-2 border-ink text-ink text-xs font-extrabold">
                 {t.minPlayersHint}
               </div>
             )}
@@ -230,13 +230,13 @@ export function LobbyScreen({
                   type="button"
                   disabled={connectedCount < 2}
                   onClick={handleStart}
-                  className="bw-btn-mint w-full py-3.5 text-base"
+                  className="bw-btn-amber w-full py-3.5 text-base"
                 >
                   <Play className="w-5 h-5 fill-current" />
                   {t.startGame}
                 </button>
               ) : (
-                <div className="text-center p-3 rounded-2xl bg-orange-50/70 border border-dashed border-orange-300 text-sm font-bold text-muted">
+                <div className="text-center p-3 rounded-2xl bg-[#F5F3FA] border-2 border-dashed border-ink/40 text-sm font-bold text-muted">
                   {t.waitingForHost}
                 </div>
               )}
@@ -265,10 +265,10 @@ export function LobbyScreen({
                       type="button"
                       disabled={!isHost}
                       onClick={() => onUpdateSettings({ language: lang })}
-                      className={`py-2 px-2 rounded-xl border text-xs font-extrabold transition-all ${
+                      className={`py-2 px-2 rounded-xl border-2 text-xs font-extrabold transition-all ${
                         room.settings.language === lang
-                          ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white border-transparent shadow-sm'
-                          : 'bg-orange-50/50 border-orange-200/80 text-ink hover:border-violet-300'
+                          ? 'bg-quizpurple text-white border-ink shadow-card-sm'
+                          : 'bg-[#F5F3FA] border-ink/25 text-ink hover:border-ink'
                       }`}
                     >
                       {lang === 'ar' ? t.langAr : lang === 'en' ? t.langEn : t.langMixed}
@@ -288,10 +288,10 @@ export function LobbyScreen({
                       type="button"
                       disabled={!isHost}
                       onClick={() => onUpdateSettings({ mode })}
-                      className={`py-2 px-2 rounded-xl border text-xs font-extrabold transition-all ${
+                      className={`py-2 px-2 rounded-xl border-2 text-xs font-extrabold transition-all ${
                         room.settings.mode === mode
-                          ? 'bg-gradient-to-r from-coral to-peach text-white border-transparent shadow-sm'
-                          : 'bg-orange-50/50 border-orange-200/80 text-ink hover:border-coral/50'
+                          ? 'bg-quizyellow text-ink border-ink shadow-card-sm'
+                          : 'bg-[#F5F3FA] border-ink/25 text-ink hover:border-ink'
                       }`}
                     >
                       {mode === 'classic'
@@ -308,7 +308,7 @@ export function LobbyScreen({
             {/* Numeric Sliders/Selects */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {room.settings.mode === 'endless' ? (
-                <div className="p-3 rounded-2xl bg-orange-50/60 border border-orange-200/80">
+                <div className="p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/70">
                   <label className="block text-[11px] font-extrabold text-muted mb-1">
                     {t.livesCount}
                   </label>
@@ -316,7 +316,7 @@ export function LobbyScreen({
                     disabled={!isHost}
                     value={room.settings.maxLives}
                     onChange={(e) => onUpdateSettings({ maxLives: Number(e.target.value) })}
-                    className="w-full bg-white border border-orange-200 rounded-xl px-2 py-1.5 text-sm font-black"
+                    className="w-full bg-white border-2 border-ink rounded-xl px-2 py-1 text-sm font-black"
                   >
                     {[1, 2, 3, 5, 7].map((n) => (
                       <option key={n} value={n}>
@@ -326,7 +326,7 @@ export function LobbyScreen({
                   </select>
                 </div>
               ) : (
-                <div className="p-3 rounded-2xl bg-orange-50/60 border border-orange-200/80">
+                <div className="p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/70">
                   <label className="block text-[11px] font-extrabold text-muted mb-1">
                     {t.roundsCount}
                   </label>
@@ -334,7 +334,7 @@ export function LobbyScreen({
                     disabled={!isHost}
                     value={room.settings.totalRounds}
                     onChange={(e) => onUpdateSettings({ totalRounds: Number(e.target.value) })}
-                    className="w-full bg-white border border-orange-200 rounded-xl px-2 py-1.5 text-sm font-black"
+                    className="w-full bg-white border-2 border-ink rounded-xl px-2 py-1 text-sm font-black"
                   >
                     {[5, 8, 10, 13, 15, 20].map((n) => (
                       <option key={n} value={n}>
@@ -345,7 +345,7 @@ export function LobbyScreen({
                 </div>
               )}
 
-              <div className="p-3 rounded-2xl bg-orange-50/60 border border-orange-200/80">
+              <div className="p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/70">
                 <label className="block text-[11px] font-extrabold text-muted mb-1">
                   {t.clueTimer}
                 </label>
@@ -353,7 +353,7 @@ export function LobbyScreen({
                   disabled={!isHost}
                   value={room.settings.clueTimeSec}
                   onChange={(e) => onUpdateSettings({ clueTimeSec: Number(e.target.value) })}
-                  className="w-full bg-white border border-orange-200 rounded-xl px-2 py-1.5 text-sm font-black"
+                  className="w-full bg-white border-2 border-ink rounded-xl px-2 py-1 text-sm font-black"
                 >
                   {[0, 20, 30, 45, 60, 90].map((s) => (
                     <option key={s} value={s}>
@@ -363,7 +363,7 @@ export function LobbyScreen({
                 </select>
               </div>
 
-              <div className="p-3 rounded-2xl bg-orange-50/60 border border-orange-200/80">
+              <div className="p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/70">
                 <label className="block text-[11px] font-extrabold text-muted mb-1">
                   {t.reviewTimer}
                 </label>
@@ -371,7 +371,7 @@ export function LobbyScreen({
                   disabled={!isHost}
                   value={room.settings.reviewTimeSec}
                   onChange={(e) => onUpdateSettings({ reviewTimeSec: Number(e.target.value) })}
-                  className="w-full bg-white border border-orange-200 rounded-xl px-2 py-1.5 text-sm font-black"
+                  className="w-full bg-white border-2 border-ink rounded-xl px-2 py-1 text-sm font-black"
                 >
                   {[0, 15, 25, 40].map((s) => (
                     <option key={s} value={s}>
@@ -381,7 +381,7 @@ export function LobbyScreen({
                 </select>
               </div>
 
-              <div className="p-3 rounded-2xl bg-orange-50/60 border border-orange-200/80">
+              <div className="p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/70">
                 <label className="block text-[11px] font-extrabold text-muted mb-1">
                   {t.guessTimer}
                 </label>
@@ -389,7 +389,7 @@ export function LobbyScreen({
                   disabled={!isHost}
                   value={room.settings.guessTimeSec}
                   onChange={(e) => onUpdateSettings({ guessTimeSec: Number(e.target.value) })}
-                  className="w-full bg-white border border-orange-200 rounded-xl px-2 py-1.5 text-sm font-black"
+                  className="w-full bg-white border-2 border-ink rounded-xl px-2 py-1 text-sm font-black"
                 >
                   {[0, 20, 45, 60, 90].map((s) => (
                     <option key={s} value={s}>
@@ -402,7 +402,7 @@ export function LobbyScreen({
 
             {/* Switches */}
             <div className="space-y-2.5">
-              <label className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-orange-50/50 border border-orange-200/70 cursor-pointer">
+              <label className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/40 cursor-pointer">
                 <span className="text-xs sm:text-sm font-bold">{t.replaceBashedToggle}</span>
                 <input
                   type="checkbox"
@@ -411,11 +411,11 @@ export function LobbyScreen({
                   onChange={(e) =>
                     onUpdateSettings({ replaceBashedClues: e.target.checked })
                   }
-                  className="w-5 h-5 accent-emerald-500"
+                  className="w-5 h-5 accent-quizpurple"
                 />
               </label>
 
-              <label className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-orange-50/50 border border-orange-200/70 cursor-pointer">
+              <label className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/40 cursor-pointer">
                 <span className="text-xs sm:text-sm font-bold">{t.duoCluesToggle}</span>
                 <input
                   type="checkbox"
@@ -424,24 +424,24 @@ export function LobbyScreen({
                   onChange={(e) =>
                     onUpdateSettings({ allowTwoCluesForThreePlayers: e.target.checked })
                   }
-                  className="w-5 h-5 accent-violet-600"
+                  className="w-5 h-5 accent-quizpurple"
                 />
               </label>
 
               {room.settings.mode !== 'endless' && (
-                <label className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-orange-50/50 border border-orange-200/70 cursor-pointer">
+                <label className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/40 cursor-pointer">
                   <span className="text-xs sm:text-sm font-bold">{t.wrongPenaltyToggle}</span>
                   <input
                     type="checkbox"
                     disabled={!isHost}
                     checked={room.settings.wrongGuessPenalty}
                     onChange={(e) => onUpdateSettings({ wrongGuessPenalty: e.target.checked })}
-                    className="w-5 h-5 accent-rose-500"
+                    className="w-5 h-5 accent-bash"
                   />
                 </label>
               )}
 
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-2xl bg-orange-50/50 border border-orange-200/70">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/40">
                 <span className="text-xs sm:text-sm font-bold">{t.allBashedLabel}</span>
                 <select
                   disabled={!isHost}
@@ -449,7 +449,7 @@ export function LobbyScreen({
                   onChange={(e) =>
                     onUpdateSettings({ allBashedBehavior: e.target.value as AllBashedBehavior })
                   }
-                  className="bg-white border border-orange-200 rounded-xl px-3 py-1.5 text-xs font-extrabold"
+                  className="bg-white border-2 border-ink rounded-xl px-3 py-1 text-xs font-extrabold"
                 >
                   <option value="free_pass">{t.allBashedFreePass}</option>
                   <option value="reclue">{t.allBashedReclue}</option>
@@ -486,10 +486,10 @@ export function LobbyScreen({
                       type="button"
                       disabled={!isHost}
                       onClick={() => togglePack(pack.id)}
-                      className={`text-start p-3.5 rounded-2xl border transition-all ${
+                      className={`text-start p-3.5 rounded-2xl border-2 transition-all ${
                         selected
-                          ? 'bg-emerald-50/80 border-emerald-300 shadow-card-sm'
-                          : 'bg-white border-orange-200/70 opacity-80 hover:border-coral/50'
+                          ? 'bg-quizyellow border-ink shadow-card-sm'
+                          : 'bg-white border-ink/25 opacity-80 hover:border-ink'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1">
@@ -497,14 +497,14 @@ export function LobbyScreen({
                           {locale === 'ar' ? pack.nameAr : pack.nameEn}
                         </span>
                         <span
-                          className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
-                            selected ? 'bg-emerald-500 text-white' : 'bg-orange-100 text-muted'
+                          className={`text-[10px] font-black px-2 py-0.5 rounded-full border border-ink ${
+                            selected ? 'bg-quizpurple text-white' : 'bg-[#F5F3FA] text-muted'
                           }`}
                         >
                           {pack.count}
                         </span>
                       </div>
-                      <p className="text-[11px] text-muted font-semibold line-clamp-2">
+                      <p className="text-[11px] text-ink/75 font-semibold line-clamp-2">
                         {locale === 'ar' ? pack.descriptionAr : pack.descriptionEn}
                       </p>
                     </button>
@@ -544,10 +544,10 @@ export function LobbyScreen({
                   key={l}
                   type="button"
                   onClick={() => setCustomLang(l)}
-                  className={`flex-1 py-2 rounded-xl border text-xs font-extrabold ${
+                  className={`flex-1 py-2 rounded-xl border-2 text-xs font-extrabold ${
                     customLang === l
-                      ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white border-transparent'
-                      : 'bg-orange-50/50 border-orange-200'
+                      ? 'bg-quizpurple text-white border-ink shadow-card-sm'
+                      : 'bg-[#F5F3FA] border-ink/30'
                   }`}
                 >
                   {l === 'ar' ? t.langAr : t.langEn}
