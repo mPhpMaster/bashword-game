@@ -33,6 +33,7 @@ import {
 import { getT } from '../i18n';
 import { PhaseTimer } from '../components/PhaseTimer';
 import { ClueCard } from '../components/ClueCard';
+import { PlayerAvatar } from '../components/PlayerAvatar';
 import { ReactionBar } from '../components/ReactionBar';
 
 interface GameBoardProps {
@@ -174,12 +175,7 @@ export function GameBoard({
                       key={award.code}
                       className="p-3 rounded-2xl bg-white text-ink border-2 border-ink shadow-card-sm flex items-center gap-3 text-start"
                     >
-                      <span
-                        className="w-10 h-10 rounded-xl border-2 border-ink flex items-center justify-center text-xl shrink-0"
-                        style={{ backgroundColor: p.avatarColor }}
-                      >
-                        {p.avatarEmoji}
-                      </span>
+                      <PlayerAvatar player={p} size="md" />
                       <div className="min-w-0">
                         <div className="text-xs font-black text-quizpurple">
                           {awardLabels[award.code] || award.code}
@@ -936,12 +932,7 @@ export function GameBoard({
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      className="w-9 h-9 rounded-xl border-2 border-ink flex items-center justify-center text-lg shrink-0"
-                      style={{ backgroundColor: p.avatarColor }}
-                    >
-                      {p.avatarEmoji}
-                    </span>
+                    <PlayerAvatar player={p} size="md" />
                     <div className="min-w-0">
                       <div className="font-extrabold text-sm truncate flex items-center gap-1.5">
                         <span>{p.name}</span>

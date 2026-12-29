@@ -76,6 +76,8 @@ export interface Player {
   name: string;
   avatarColor: string;
   avatarEmoji: string;
+  avatarUrl?: string;
+  discordUserId?: string;
   isHost: boolean;
   isBot?: boolean;
   botPersonality?: BotPersonality;
@@ -183,6 +185,7 @@ export interface PlayerAward {
 
 export interface ProjectedRoomState {
   code: string;
+  discordInstanceId?: string;
   phase: Phase;
   youId: string;
   settings: RoomSettings;

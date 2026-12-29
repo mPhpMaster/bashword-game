@@ -376,4 +376,56 @@ describe('RoomManager State Machine & Anti-Cheat Projector', () => {
 
     mgr.destroy();
   });
+
+  it('auto-hosts and auto-joins Discord Activity participants by instanceId and reconnects by discordUserId', () => {
+    const mgr = createTestManager();
+
+    // First Discord user in voice channel automatically hosts a new room
+    const first = mgr.joinOrCreateDiscordRoom({
+      instanceId: 'discord-inst-abc',
+      channelId: 'chan-999',
+      socketId: 's-dc-1',
+      discordUserId: '111111',
+      playerName: 'Khalid',
+      avatarUrl: 'https://cdn.discordapp.com/avatars/111111/hash.png',
+      language: 'ar',
+    });
+    expect(first.ok).toBe(true);
+    if (!first.ok) throw new Error('expected ok');
+    expect(first.created).toBe(true);
+    expect(first.player.isHost).toBe(true);
+    expect(first.player.avatarUrl).toContain('111111');
+
+    // Second Discord user in same voice channel auto-joins the EXACT same room!
+    const second = mgr.joinOrCreateDiscordRoom({
+      instanceId: 'discord-inst-abc',
+      channelId: 'chan-999',
+      socketId: 's-dc-2',
+      discordUserId: '222222',
+      playerName: 'Sara',
+      avatarUrl: 'https://cdn.discordapp.com/avatars/222222/hash.png',
+    });
+    expect(second.ok).toBe(true);
+    if (!second.ok) throw new Error('expected ok');
+    expect(second.created).toBe(false);
+    expect(second.room.code).toBe(first.room.code);
+    expect(second.player.isHost).toBe(false);
+    expect(second.room.players).toHaveLength(2);
+
+    // First user disconnects and re-opens the Activity -> reconnects to same player slot!
+    mgr.handleDisconnect('s-dc-1');
+    const reconnected = mgr.joinOrCreateDiscordRoom({
+      instanceId: 'discord-inst-abc',
+      channelId: 'chan-999',
+      socketId: 's-dc-1-new',
+      discordUserId: '111111',
+      playerName: 'Khalid',
+    });
+    expect(reconnected.ok).toBe(true);
+    if (!reconnected.ok) throw new Error('expected ok');
+    expect(reconnected.player.id).toBe(first.player.id);
+    expect(reconnected.room.players).toHaveLength(2);
+
+    mgr.destroy();
+  });
 });

@@ -14,6 +14,8 @@ function stripServerPlayer(p: RoomRecord['players'][number]): Player {
     name: p.name,
     avatarColor: p.avatarColor,
     avatarEmoji: p.avatarEmoji,
+    avatarUrl: p.avatarUrl,
+    discordUserId: p.discordUserId,
     isHost: p.isHost,
     isBot: p.isBot,
     botPersonality: p.botPersonality,
@@ -228,6 +230,7 @@ export function projectRoomState(
 
   return {
     code: room.code,
+    discordInstanceId: room.discordInstanceId,
     phase: room.phase,
     youId: viewerPlayerId,
     settings: { ...room.settings, wordPackIds: [...room.settings.wordPackIds] },

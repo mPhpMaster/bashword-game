@@ -4,10 +4,12 @@
   "buildCommand": "npm run build",
   "outputDirectory": "client/dist",
   "rewrites": [
+    { "source": "/.proxy/socket.io/(.*)", "destination": "/api/socket-io" },
+    { "source": "/.proxy/socket.io", "destination": "/api/socket-io" },
     { "source": "/socket.io/(.*)", "destination": "/api/socket-io" },
     { "source": "/socket.io", "destination": "/api/socket-io" },
-    { "source": "/api/health", "destination": "/api/socket-io" },
-    { "source": "/api/packs", "destination": "/api/socket-io" },
+    { "source": "/.proxy/api/(.*)", "destination": "/api/socket-io" },
+    { "source": "/api/(.*)", "destination": "/api/socket-io" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

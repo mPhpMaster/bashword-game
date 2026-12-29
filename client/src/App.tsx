@@ -104,7 +104,35 @@ export function App() {
 
       {/* Main Content */}
       <main className="flex-1 pb-12">
-        {!socket.room ? (
+        {!socket.room && socket.discord.inDiscord ? (
+          <div className="max-w-md mx-auto px-4 py-16">
+            <div className="bw-purple-card px-6 pb-8 pt-12 text-center space-y-4">
+              <div className="bw-circle-badge absolute -top-7 left-1/2 -translate-x-1/2">
+                {socket.discord.error ? '!' : '🎮'}
+              </div>
+              {socket.discord.error ? (
+                <>
+                  <h2 className="text-xl font-black text-white">{t.discordErrorTitle}</h2>
+                  <p className="text-xs font-mono bg-ink/30 rounded-xl p-3 text-quizyellow break-all" dir="ltr">
+                    {socket.discord.error}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h2 className="text-2xl font-black text-white">{t.discordConnectingTitle}</h2>
+                  <p className="text-sm font-semibold text-white/90 leading-relaxed">
+                    {t.discordConnectingDesc}
+                  </p>
+                  <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-quizyellow text-ink border-2 border-ink text-xs font-black animate-pulse">
+                    {socket.discord.session
+                      ? `${socket.discord.session.user.globalName} ✓`
+                      : 'Discord SDK...'}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        ) : !socket.room ? (
           <HomeScreen
             locale={locale}
             connected={socket.connected}
@@ -117,6 +145,9 @@ export function App() {
           <LobbyScreen
             room={socket.room}
             locale={locale}
+            inDiscord={socket.discord.inDiscord}
+            discordParticipantsCount={socket.discord.participants.length}
+            onOpenDiscordInvite={socket.openDiscordInvite}
             onUpdateSettings={socket.updateSettings}
             onUploadPack={socket.uploadCustomPack}
             onAddBot={socket.addBot}

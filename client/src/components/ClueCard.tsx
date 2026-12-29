@@ -2,6 +2,7 @@ import { motion } from 'framer-motion';
 import { AlertTriangle, Ban, Flame, Check } from 'lucide-react';
 import { FlagReason, Locale, Player, ProjectedClue } from '@bashword/shared';
 import { getT } from '../i18n';
+import { PlayerAvatar } from './PlayerAvatar';
 
 interface ClueCardProps {
   clue: ProjectedClue;
@@ -65,12 +66,7 @@ export function ClueCard({
       <div className="flex items-center justify-between gap-2">
         {showAuthor && author ? (
           <div className="flex items-center gap-2 min-w-0">
-            <span
-              className="w-7 h-7 rounded-full border-2 border-ink flex items-center justify-center text-xs shrink-0"
-              style={{ backgroundColor: author.avatarColor }}
-            >
-              {author.avatarEmoji}
-            </span>
+            <PlayerAvatar player={author} size="sm" />
             <span className="text-xs font-extrabold truncate">{author.name}</span>
           </div>
         ) : (

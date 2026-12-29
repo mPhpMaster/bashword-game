@@ -21,10 +21,14 @@ import {
   RoomSettings,
 } from '@bashword/shared';
 import { getT } from '../i18n';
+import { PlayerAvatar } from '../components/PlayerAvatar';
 
 interface LobbyScreenProps {
   room: ProjectedRoomState;
   locale: Locale;
+  inDiscord?: boolean;
+  discordParticipantsCount?: number;
+  onOpenDiscordInvite?: () => void;
   onUpdateSettings: (patch: Partial<RoomSettings>) => Promise<{ ok: boolean; errorCode?: string }>;
   onUploadPack: (name: string, lang: 'ar' | 'en', words: string[]) => Promise<{ ok: boolean; errorCode?: string }>;
   onAddBot: () => Promise<{ ok: boolean; errorCode?: string }>;
@@ -36,6 +40,9 @@ interface LobbyScreenProps {
 export function LobbyScreen({
   room,
   locale,
+  inDiscord = false,
+  discordParticipantsCount = 0,
+  onOpenDiscordInvite,
   onUpdateSettings,
   onUploadPack,
   onAddBot,
@@ -111,22 +118,41 @@ export function LobbyScreen({
             </div>
           </div>
           <div>
-            <h1 className="text-xl font-black text-white">{t.lobbyTitle}</h1>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-xl font-black text-white">{t.lobbyTitle}</h1>
+              {inDiscord && (
+                <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-mint text-ink border-2 border-ink">
+                  🎮 {t.discordBadge}
+                </span>
+              )}
+            </div>
             <p className="text-sm text-white/85 font-bold">
               {connectedCount} / 12 {t.players}
+              {inDiscord && discordParticipantsCount > 0
+                ? ` • ${discordParticipantsCount} ${t.discordVoiceCount}`
+                : ''}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap justify-center">
-          <button type="button" onClick={handleCopyInvite} className="bw-btn-amber text-sm">
-            {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-            {copied ? t.copied : t.copyInvite}
-          </button>
-          <button type="button" onClick={onLeaveRoom} className="bw-btn-ghost text-sm">
-            <LogOut className="w-4 h-4" />
-            {t.leaveRoom}
-          </button>
+          {inDiscord && onOpenDiscordInvite ? (
+            <button type="button" onClick={onOpenDiscordInvite} className="bw-btn-amber text-sm">
+              <Users className="w-4 h-4" />
+              {t.discordInvite}
+            </button>
+          ) : (
+            <button type="button" onClick={handleCopyInvite} className="bw-btn-amber text-sm">
+              {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+              {copied ? t.copied : t.copyInvite}
+            </button>
+          )}
+          {!inDiscord && (
+            <button type="button" onClick={onLeaveRoom} className="bw-btn-ghost text-sm">
+              <LogOut className="w-4 h-4" />
+              {t.leaveRoom}
+            </button>
+          )}
         </div>
       </div>
 
@@ -168,12 +194,7 @@ export function LobbyScreen({
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <span
-                      className="w-10 h-10 rounded-xl border-2 border-ink flex items-center justify-center text-xl shrink-0"
-                      style={{ backgroundColor: p.avatarColor }}
-                    >
-                      {p.avatarEmoji}
-                    </span>
+                    <PlayerAvatar player={p} size="md" />
                     <div className="min-w-0">
                       <div className="font-extrabold truncate flex items-center gap-1.5">
                         <span>{p.name}</span>

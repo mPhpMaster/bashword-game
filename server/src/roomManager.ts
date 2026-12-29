@@ -34,6 +34,7 @@ export interface RoomEventCallbacks {
 
 export class RoomManager {
   private rooms = new Map<string, RoomRecord>();
+  private discordInstanceIndex = new Map<string, string>(); // discordInstanceId -> roomCode
   private socketIndex = new Map<string, { roomCode: string; playerId: string }>();
   private callbacks: RoomEventCallbacks;
   private gcInterval: ReturnType<typeof setInterval> | null = null;
@@ -54,6 +55,7 @@ export class RoomManager {
       this.clearTimer(room);
     }
     this.rooms.clear();
+    this.discordInstanceIndex.clear();
     this.socketIndex.clear();
   }
 
@@ -184,6 +186,90 @@ export class RoomManager {
     this.socketIndex.set(params.socketId, { roomCode: code, playerId });
     this.emitUpdate(room);
     return { room, player: host };
+  }
+
+  /**
+   * Discord Activity auto-host / auto-join:
+   * First participant in a Discord Voice Channel Activity instance automatically creates & hosts the room;
+   * every other participant in the same Activity instance joins the exact same room automatically!
+   */
+  joinOrCreateDiscordRoom(params: {
+    instanceId: string;
+    channelId?: string | null;
+    socketId: string;
+    discordUserId: string;
+    playerName: string;
+    avatarUrl?: string;
+    language?: PackLanguage;
+  }):
+    | { ok: true; room: RoomRecord; player: ServerPlayer; created: boolean }
+    | { ok: false; errorCode: string } {
+    const instanceId = params.instanceId.trim();
+    if (!instanceId) {
+      return { ok: false, errorCode: 'INVALID_DISCORD_INSTANCE' };
+    }
+
+    const existingCode = this.discordInstanceIndex.get(instanceId);
+    const existingRoom = existingCode ? this.rooms.get(existingCode) : undefined;
+
+    if (!existingRoom) {
+      const { room, player } = this.createRoom({
+        socketId: params.socketId,
+        playerName: params.playerName,
+        language: params.language,
+      });
+      room.discordInstanceId = instanceId;
+      room.discordChannelId = params.channelId ?? undefined;
+      player.discordUserId = params.discordUserId;
+      player.avatarUrl = params.avatarUrl;
+      this.discordInstanceIndex.set(instanceId, room.code);
+      this.emitUpdate(room);
+      return { ok: true, room, player, created: true };
+    }
+
+    // Reconnect existing Discord user in the same Activity instance
+    const existingPlayer = existingRoom.players.find(
+      (p) => p.discordUserId && p.discordUserId === params.discordUserId
+    );
+    if (existingPlayer) {
+      if (existingPlayer.socketId) {
+        this.socketIndex.delete(existingPlayer.socketId);
+      }
+      const wasOffline = !existingPlayer.connected;
+      existingPlayer.socketId = params.socketId;
+      existingPlayer.connected = true;
+      existingPlayer.avatarUrl = params.avatarUrl || existingPlayer.avatarUrl;
+      if (params.playerName.trim()) {
+        existingPlayer.name = params.playerName.trim().slice(0, 20);
+      }
+      this.socketIndex.set(params.socketId, {
+        roomCode: existingRoom.code,
+        playerId: existingPlayer.id,
+      });
+      if (wasOffline) {
+        this.callbacks.onToast(existingRoom, {
+          type: 'success',
+          code: 'PLAYER_RECONNECTED',
+          messageAr: `عاد ${existingPlayer.name} للاتصال ✅`,
+          messageEn: `${existingPlayer.name} reconnected ✅`,
+        });
+      }
+      this.emitUpdate(existingRoom);
+      return { ok: true, room: existingRoom, player: existingPlayer, created: false };
+    }
+
+    // Join as new Discord participant in this Activity room
+    const joined = this.joinRoom({
+      roomCode: existingRoom.code,
+      socketId: params.socketId,
+      playerName: params.playerName,
+    });
+    if (!joined.ok) return joined;
+
+    joined.player.discordUserId = params.discordUserId;
+    joined.player.avatarUrl = params.avatarUrl;
+    this.emitUpdate(joined.room);
+    return { ok: true, room: joined.room, player: joined.player, created: false };
   }
 
   joinRoom(params: {
@@ -377,6 +463,9 @@ export class RoomManager {
     const anyHumanLeft = room.players.some((p) => !p.isBot);
     if (!anyHumanLeft) {
       this.clearTimer(room);
+      if (room.discordInstanceId) {
+        this.discordInstanceIndex.delete(room.discordInstanceId);
+      }
       this.rooms.delete(room.code);
       return { ok: true };
     }
@@ -1339,9 +1428,15 @@ export class RoomManager {
       const anyHumanConnected = room.players.some((p) => !p.isBot && p.connected);
       if (!anyHumanConnected && now - room.lastActivityAt > 5 * 60 * 1000) {
         this.clearTimer(room);
+        if (room.discordInstanceId) {
+          this.discordInstanceIndex.delete(room.discordInstanceId);
+        }
         this.rooms.delete(code);
       } else if (now - room.lastActivityAt > ROOM_TTL_MS) {
         this.clearTimer(room);
+        if (room.discordInstanceId) {
+          this.discordInstanceIndex.delete(room.discordInstanceId);
+        }
         this.rooms.delete(code);
       }
     }

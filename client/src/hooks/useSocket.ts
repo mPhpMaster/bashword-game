@@ -8,6 +8,12 @@ import {
   RoomSettings,
 } from '@bashword/shared';
 import { sound } from '../lib/sound';
+import {
+  DiscordParticipant,
+  DiscordSession,
+  initDiscordActivity,
+  isRunningInDiscord,
+} from '../lib/discord';
 
 export interface ToastNotice {
   id: string;
@@ -65,6 +71,14 @@ function loadSession(): StoredSession | null {
   }
 }
 
+export interface DiscordActivityState {
+  inDiscord: boolean;
+  loading: boolean;
+  error: string | null;
+  session: DiscordSession | null;
+  participants: DiscordParticipant[];
+}
+
 export function useBashwordSocket() {
   const socketRef = useRef<Socket | null>(null);
   const [connected, setConnected] = useState(false);
@@ -75,12 +89,59 @@ export function useBashwordSocket() {
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
   const prevPhaseRef = useRef<string | null>(null);
 
+  const inDiscord = isRunningInDiscord();
+  const [discord, setDiscord] = useState<DiscordActivityState>({
+    inDiscord,
+    loading: inDiscord,
+    error: null,
+    session: null,
+    participants: [],
+  });
+  const discordJoinedRef = useRef(false);
+
   useEffect(() => {
     roomRef.current = room;
   }, [room]);
 
+  // Initialize Discord Embedded App SDK automatically when launched inside Discord!
+  useEffect(() => {
+    if (!inDiscord) return;
+    let cancelled = false;
+
+    initDiscordActivity((updatedParticipants) => {
+      if (!cancelled) {
+        setDiscord((prev) => ({ ...prev, participants: updatedParticipants }));
+      }
+    })
+      .then((session) => {
+        if (cancelled) return;
+        setDiscord({
+          inDiscord: true,
+          loading: false,
+          error: null,
+          session,
+          participants: session.participants,
+        });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setDiscord({
+          inDiscord: true,
+          loading: false,
+          error: err instanceof Error ? err.message : 'DISCORD_INIT_FAILED',
+          session: null,
+          participants: [],
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [inDiscord]);
+
   useEffect(() => {
     const socket = io({
+      path: inDiscord ? '/.proxy/socket.io' : '/socket.io',
       transports: ['websocket'],
       autoConnect: true,
       reconnection: true,
@@ -91,6 +152,11 @@ export function useBashwordSocket() {
 
     socket.on('connect', () => {
       setConnected(true);
+      if (inDiscord) {
+        // Discord Activity handles automatic room hosting/joining via discord instanceId
+        discordJoinedRef.current = false;
+        return;
+      }
       const saved = loadSession();
       if (!saved) return;
 
@@ -214,7 +280,50 @@ export function useBashwordSocket() {
     return () => {
       socket.disconnect();
     };
-  }, []);
+  }, [inDiscord]);
+
+  // Auto-host / auto-join the shared Discord Voice Channel room once both Socket & Discord SDK are ready
+  useEffect(() => {
+    if (!inDiscord || !connected || !discord.session || discordJoinedRef.current) return;
+    const socket = socketRef.current;
+    if (!socket) return;
+
+    discordJoinedRef.current = true;
+    const savedLocale = localStorage.getItem('bashword_locale') === 'en' ? 'en' : 'ar';
+
+    socket.emit(
+      'room:join_or_create_discord',
+      {
+        instanceId: discord.session.instanceId,
+        channelId: discord.session.channelId,
+        discordUserId: discord.session.user.id,
+        playerName: discord.session.user.globalName,
+        avatarUrl: discord.session.user.avatarUrl,
+        language: savedLocale,
+      },
+      (res: { ok?: boolean; roomCode?: string; reconnectToken?: string; errorCode?: string }) => {
+        if (res?.ok && res.roomCode && res.reconnectToken) {
+          saveSession({
+            roomCode: res.roomCode,
+            playerName: discord.session!.user.globalName,
+            reconnectToken: res.reconnectToken,
+          });
+          sound.playPop();
+        } else {
+          discordJoinedRef.current = false;
+        }
+      }
+    );
+  }, [inDiscord, connected, discord.session]);
+
+  const openDiscordInvite = useCallback(async () => {
+    if (!discord.session?.sdk) return;
+    try {
+      await discord.session.sdk.commands.openInviteDialog();
+    } catch {
+      // ignore if dialog not supported in platform
+    }
+  }, [discord.session]);
 
   const emitAsync = useCallback(<T = { ok: boolean; errorCode?: string }>(event: string, payload?: unknown) => {
     return new Promise<T>((resolve) => {
@@ -410,6 +519,8 @@ export function useBashwordSocket() {
   return {
     connected,
     room,
+    discord,
+    openDiscordInvite,
     pendingRejoin,
     reactions,
     toasts,

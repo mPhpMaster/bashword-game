@@ -14,6 +14,8 @@ export interface ServerPlayer extends Player {
 
 export interface RoomRecord {
   code: string;
+  discordInstanceId?: string;
+  discordChannelId?: string;
   phase: Phase;
   settings: RoomSettings;
   players: ServerPlayer[];

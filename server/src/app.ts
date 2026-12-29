@@ -22,12 +22,68 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
   app.use(cors());
   app.use(express.json());
 
-  app.get('/api/health', (_req, res) => {
+  app.get(['/api/health', '/.proxy/api/health'], (_req, res) => {
     res.json({ ok: true, app: 'bashword', now: Date.now() });
   });
 
-  app.get('/api/packs', (_req, res) => {
+  app.get(['/api/packs', '/.proxy/api/packs'], (_req, res) => {
     res.json({ packs: getPackSummaries() });
+  });
+
+  // Discord Activity public config (exposes ONLY public Client ID, never Secret)
+  app.get(['/api/discord/config', '/.proxy/api/discord/config'], (_req, res) => {
+    const clientId = process.env.DISCORD_CLIENT_ID || process.env.VITE_DISCORD_CLIENT_ID || '';
+    res.json({
+      clientId,
+      configured: Boolean(clientId && process.env.DISCORD_CLIENT_SECRET),
+    });
+  });
+
+  // Discord Activity OAuth2 code -> access_token exchange
+  app.post(['/api/discord/token', '/.proxy/api/discord/token'], async (req, res) => {
+    const code = typeof req.body?.code === 'string' ? req.body.code : '';
+    const clientId = process.env.DISCORD_CLIENT_ID || process.env.VITE_DISCORD_CLIENT_ID || '';
+    const clientSecret = process.env.DISCORD_CLIENT_SECRET || '';
+
+    if (!code) {
+      res.status(400).json({ error: 'MISSING_CODE' });
+      return;
+    }
+    if (!clientId || !clientSecret) {
+      res.status(500).json({ error: 'DISCORD_ENV_NOT_CONFIGURED' });
+      return;
+    }
+
+    try {
+      const body = new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        grant_type: 'authorization_code',
+        code,
+      });
+
+      const tokenRes = await fetch('https://discord.com/api/oauth2/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
+      });
+
+      const data = (await tokenRes.json()) as { access_token?: string; error?: string; error_description?: string };
+      if (!tokenRes.ok || !data.access_token) {
+        res.status(tokenRes.status || 400).json({
+          error: data.error || 'DISCORD_TOKEN_EXCHANGE_FAILED',
+          description: data.error_description,
+        });
+        return;
+      }
+
+      res.json({ access_token: data.access_token });
+    } catch (err) {
+      res.status(500).json({
+        error: 'DISCORD_TOKEN_REQUEST_ERROR',
+        message: err instanceof Error ? err.message : 'Unknown error',
+      });
+    }
   });
 
   if (serveStatic && fs.existsSync(CLIENT_DIST)) {
@@ -86,6 +142,42 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
           roomCode: room.code,
           playerId: player.id,
           reconnectToken: player.reconnectToken,
+        });
+      }
+    );
+
+    socket.on(
+      'room:join_or_create_discord',
+      (
+        payload: {
+          instanceId: string;
+          channelId?: string | null;
+          discordUserId: string;
+          playerName: string;
+          avatarUrl?: string;
+          language?: PackLanguage;
+        },
+        ack?: (res: unknown) => void
+      ) => {
+        const result = roomManager.joinOrCreateDiscordRoom({
+          instanceId: payload?.instanceId || '',
+          channelId: payload?.channelId,
+          socketId: socket.id,
+          discordUserId: payload?.discordUserId || '',
+          playerName: payload?.playerName || 'Discord Player',
+          avatarUrl: payload?.avatarUrl,
+          language: payload?.language,
+        });
+        if (!result.ok) {
+          ack?.(result);
+          return;
+        }
+        ack?.({
+          ok: true,
+          roomCode: result.room.code,
+          playerId: result.player.id,
+          reconnectToken: result.player.reconnectToken,
+          created: result.created,
         });
       }
     );
