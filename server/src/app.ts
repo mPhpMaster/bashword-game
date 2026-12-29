@@ -30,12 +30,14 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
     res.json({ packs: getPackSummaries() });
   });
 
-  // Discord Activity public config (exposes ONLY public Client ID, never Secret)
+  // Discord Activity public config (exposes ONLY a valid numeric Snowflake Client ID, NEVER a secret)
   app.get(['/api/discord/config', '/.proxy/api/discord/config'], (_req, res) => {
-    const clientId = process.env.DISCORD_CLIENT_ID || process.env.VITE_DISCORD_CLIENT_ID || '';
+    const rawId = (process.env.DISCORD_CLIENT_ID || process.env.VITE_DISCORD_CLIENT_ID || '').trim();
+    const isValidSnowflake = /^\d{17,20}$/.test(rawId);
     res.json({
-      clientId,
-      configured: Boolean(clientId && process.env.DISCORD_CLIENT_SECRET),
+      clientId: isValidSnowflake ? rawId : '',
+      configured: Boolean(isValidSnowflake && process.env.DISCORD_CLIENT_SECRET),
+      ...(rawId && !isValidSnowflake ? { error: 'DISCORD_CLIENT_ID_MUST_BE_NUMERIC_SNOWFLAKE' } : {}),
     });
   });
 

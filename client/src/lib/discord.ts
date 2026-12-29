@@ -50,19 +50,44 @@ function mapParticipant(u: {
   };
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number, errorCode: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(errorCode)), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 async function resolveDiscordClientId(): Promise<string> {
+  // 1. Inside Discord Activity iframe, hostname is literally "<CLIENT_ID>.discordsays.com"!
+  const hostMatch = window.location.hostname.match(/^(\d{17,20})\.discordsays\.com$/);
+  if (hostMatch?.[1]) return hostMatch[1];
+
+  // 2. Optional build-time Vite env
   const buildTimeId = (import.meta as unknown as { env?: Record<string, string> }).env
     ?.VITE_DISCORD_CLIENT_ID;
-  if (buildTimeId) return buildTimeId;
+  if (buildTimeId && /^\d{17,20}$/.test(buildTimeId.trim())) return buildTimeId.trim();
 
+  // 3. Fallback to backend public config
   const prefix = getApiBasePrefix();
   const res = await fetch(`${prefix}/api/discord/config`);
   if (!res.ok) {
     throw new Error('FAILED_TO_LOAD_DISCORD_CONFIG');
   }
-  const data = (await res.json()) as { clientId?: string; configured?: boolean };
-  if (!data.clientId) {
-    throw new Error('DISCORD_CLIENT_ID_MISSING');
+  const data = (await res.json()) as { clientId?: string; configured?: boolean; error?: string };
+  if (data.error) {
+    throw new Error(data.error);
+  }
+  if (!data.clientId || !/^\d{17,20}$/.test(data.clientId)) {
+    throw new Error('DISCORD_CLIENT_ID_MISSING_OR_INVALID');
   }
   return data.clientId;
 }
@@ -73,16 +98,20 @@ export async function initDiscordActivity(
   const clientId = await resolveDiscordClientId();
   const discordSdk = new DiscordSDK(clientId);
 
-  await discordSdk.ready();
+  await withTimeout(discordSdk.ready(), 12000, 'DISCORD_SDK_READY_TIMEOUT');
 
   // 1. Request OAuth2 authorization code from Discord client
-  const { code } = await discordSdk.commands.authorize({
-    client_id: clientId,
-    response_type: 'code',
-    state: '',
-    prompt: 'none',
-    scope: ['identify', 'guilds'],
-  });
+  const { code } = await withTimeout(
+    discordSdk.commands.authorize({
+      client_id: clientId,
+      response_type: 'code',
+      state: '',
+      prompt: 'none',
+      scope: ['identify'],
+    }),
+    20000,
+    'DISCORD_AUTHORIZE_TIMEOUT'
+  );
 
   // 2. Exchange authorization code for access token via Bashword backend
   const prefix = getApiBasePrefix();
