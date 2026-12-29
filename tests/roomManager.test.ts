@@ -344,4 +344,36 @@ describe('RoomManager State Machine & Anti-Cheat Projector', () => {
 
     mgr.destroy();
   });
+
+  it('supports 2-player mode (1 guesser + 1 clue-giver) skipping review straight to guessing', () => {
+    const mgr = createTestManager();
+    const { room, player: p1 } = mgr.createRoom({ socketId: 's1', playerName: 'Guesser', language: 'ar' });
+    expect(mgr.startGame(room.code, p1.id).errorCode).toBe('MIN_2_PLAYERS');
+
+    const j2 = mgr.joinRoom({ roomCode: room.code, socketId: 's2', playerName: 'Giver' });
+    if (!j2.ok) throw new Error('join failed');
+
+    expect(mgr.startGame(room.code, p1.id).ok).toBe(true);
+    expect(room.currentRound!.cluesPerGiver).toBe(2);
+    room.currentRound!.secretWord = {
+      id: 'ar-coffee',
+      word: 'قهوة',
+      lang: 'ar',
+      category: 'طعام',
+      difficulty: 'easy',
+      forbidden: ['coffee'],
+    };
+
+    expect(mgr.submitClue(room.code, j2.player.id, 'صباح', 0).ok).toBe(true);
+    expect(room.phase).toBe('CLUE_SUBMISSION');
+    // Second clue advances straight to GUESSING (skips unnecessary solo peer-review!)
+    expect(mgr.submitClue(room.code, j2.player.id, 'فنجان', 1).ok).toBe(true);
+    expect(room.phase).toBe('GUESSING');
+
+    expect(mgr.submitGuess(room.code, p1.id, 'قهوة').ok).toBe(true);
+    expect(room.phase).toBe('ROUND_RESULT');
+    expect(room.score).toBe(1);
+
+    mgr.destroy();
+  });
 });

@@ -218,7 +218,7 @@ export function LobbyScreen({
               ))}
             </div>
 
-            {connectedCount < 3 && (
+            {connectedCount < 2 && (
               <div className="mt-4 p-3 rounded-xl bg-amber-50 border-2 border-amberpop text-amber-950 text-xs font-extrabold">
                 {t.minPlayersHint}
               </div>
@@ -228,7 +228,7 @@ export function LobbyScreen({
               {isHost ? (
                 <button
                   type="button"
-                  disabled={connectedCount < 3}
+                  disabled={connectedCount < 2}
                   onClick={handleStart}
                   className="bw-btn-mint w-full py-3.5 text-base"
                 >

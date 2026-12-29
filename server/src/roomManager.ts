@@ -619,8 +619,8 @@ export class RoomManager {
     if (!requester?.isHost) return { ok: false, errorCode: 'HOST_ONLY' };
 
     const activePlayers = room.players.filter((p) => p.connected);
-    if (activePlayers.length < 3) {
-      return { ok: false, errorCode: 'MIN_3_PLAYERS' };
+    if (activePlayers.length < 2) {
+      return { ok: false, errorCode: 'MIN_2_PLAYERS' };
     }
 
     // Reset match state
@@ -686,7 +686,7 @@ export class RoomManager {
     const secretWord = this.drawSecretWord(room);
     const clueGiversCount = activePlayers.length - 1;
     const cluesPerGiver =
-      clueGiversCount === 2 && room.settings.allowTwoCluesForThreePlayers ? 2 : 1;
+      clueGiversCount <= 2 && room.settings.allowTwoCluesForThreePlayers ? 2 : 1;
 
     room.currentRound = {
       roundNumber: room.roundNumber,
@@ -817,8 +817,8 @@ export class RoomManager {
     round.clues = evaluateClues(round.clues, round.secretWord, Math.max(1, activeGivers));
     round.reviewReadyIds = [];
 
-    // If nobody submitted any clue at all, jump straight to guessing
-    if (round.clues.length === 0) {
+    // If nobody submitted any clue, or in 2-player mode (1 clue-giver), skip peer review straight to guessing
+    if (round.clues.length === 0 || activeGivers <= 1) {
       this.transitionToGuessing(room);
       return;
     }
