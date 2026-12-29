@@ -294,4 +294,49 @@ describe('RoomManager State Machine & Anti-Cheat Projector', () => {
 
     mgr.destroy();
   });
+
+  it('notifies team on disconnect/reconnect and lets host kick players cleanly mid-match', () => {
+    const toasts: string[] = [];
+    const kickedSockets: string[] = [];
+    const mgr = new RoomManager(
+      {
+        onRoomUpdated: () => {},
+        onToast: (_room, payload) => toasts.push(payload.code),
+        onPlayerKicked: (socketId) => kickedSockets.push(socketId),
+      },
+      false
+    );
+
+    const { room, player: host } = mgr.createRoom({ socketId: 's1', playerName: 'Host', language: 'ar' });
+    const j2 = mgr.joinRoom({ roomCode: room.code, socketId: 's2', playerName: 'Sara' });
+    const j3 = mgr.joinRoom({ roomCode: room.code, socketId: 's3', playerName: 'Omar' });
+    const j4 = mgr.joinRoom({ roomCode: room.code, socketId: 's4', playerName: 'Lina' });
+    if (!j2.ok || !j3.ok || !j4.ok) throw new Error('join failed');
+
+    mgr.startGame(room.code, host.id);
+
+    // Sara disconnects -> team receives PLAYER_DISCONNECTED toast!
+    mgr.handleDisconnect('s2');
+    expect(toasts).toContain('PLAYER_DISCONNECTED');
+    expect(room.players.find((p) => p.id === j2.player.id)?.connected).toBe(false);
+
+    // Sara reconnects -> team receives PLAYER_RECONNECTED toast!
+    const rejoin = mgr.joinRoom({
+      roomCode: room.code,
+      socketId: 's2-new',
+      playerName: 'Sara',
+      reconnectToken: j2.player.reconnectToken,
+    });
+    expect(rejoin.ok).toBe(true);
+    expect(toasts).toContain('PLAYER_RECONNECTED');
+
+    // Non-host cannot kick; Host kicks Omar -> Omar's socket notified + PLAYER_KICKED toast
+    expect(mgr.kickPlayer(room.code, j2.player.id, j3.player.id).errorCode).toBe('HOST_ONLY');
+    expect(mgr.kickPlayer(room.code, host.id, j3.player.id).ok).toBe(true);
+    expect(kickedSockets).toContain('s3');
+    expect(toasts).toContain('PLAYER_KICKED');
+    expect(room.players.some((p) => p.id === j3.player.id)).toBe(false);
+
+    mgr.destroy();
+  });
 });

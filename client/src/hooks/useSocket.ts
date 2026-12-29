@@ -112,6 +112,30 @@ export function useBashwordSocket() {
     });
 
     socket.on(
+      'room:kicked',
+      (payload: { messageAr: string; messageEn: string }) => {
+        saveSession(null);
+        setRoom(null);
+        prevPhaseRef.current = null;
+        sound.playFail();
+        const id = `${Date.now()}-${Math.random()}`;
+        setToasts((prev) => [
+          ...prev,
+          {
+            id,
+            type: 'warning',
+            code: 'ROOM_KICKED',
+            messageAr: payload?.messageAr || 'تم طردك من الغرفة 🚫',
+            messageEn: payload?.messageEn || 'You were kicked from the room 🚫',
+          },
+        ]);
+        setTimeout(() => {
+          setToasts((prev) => prev.filter((t) => t.id !== id));
+        }, 5000);
+      }
+    );
+
+    socket.on(
       'toast:notice',
       (notice: { type: 'info' | 'warning' | 'success'; code: string; messageAr: string; messageEn: string }) => {
         const id = `${Date.now()}-${Math.random()}`;

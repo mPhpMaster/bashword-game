@@ -26,6 +26,10 @@ export interface RoomEventCallbacks {
     room: RoomRecord,
     payload: { type: 'info' | 'warning' | 'success'; code: string; messageAr: string; messageEn: string }
   ) => void;
+  onPlayerKicked?: (
+    socketId: string,
+    payload: { messageAr: string; messageEn: string }
+  ) => void;
 }
 
 export class RoomManager {
@@ -203,8 +207,17 @@ export class RoomManager {
           this.socketIndex.delete(existing.socketId);
         }
         existing.socketId = params.socketId;
+        const wasOffline = !existing.connected;
         existing.connected = true;
         this.socketIndex.set(params.socketId, { roomCode: code, playerId: existing.id });
+        if (wasOffline) {
+          this.callbacks.onToast(room, {
+            type: 'success',
+            code: 'PLAYER_RECONNECTED',
+            messageAr: `عاد ${existing.name} للاتصال ✅`,
+            messageEn: `${existing.name} reconnected ✅`,
+          });
+        }
         this.emitUpdate(room);
         return { ok: true, room, player: existing };
       }
@@ -269,12 +282,34 @@ export class RoomManager {
     player.connected = false;
     player.socketId = null;
 
+    const isCurrentGuesser =
+      room.phase !== 'LOBBY' &&
+      room.phase !== 'GAME_OVER' &&
+      room.currentRound?.guesserId === player.id;
+
+    this.callbacks.onToast(room, {
+      type: 'warning',
+      code: 'PLAYER_DISCONNECTED',
+      messageAr: isCurrentGuesser
+        ? `انقطع اتصال المخمّن ${player.name} ⚠️ (بانتظار عودته أو يمكن للقائد طرده)`
+        : `انقطع اتصال ${player.name} ⚠️`,
+      messageEn: isCurrentGuesser
+        ? `Guesser ${player.name} disconnected ⚠️ (waiting to reconnect or host can kick)`
+        : `${player.name} disconnected ⚠️`,
+    });
+
     // Host migration if host left (only transfer host to connected human players)
     if (player.isHost) {
       const nextHost = room.players.find((p) => !p.isBot && p.connected && p.id !== player.id);
       if (nextHost) {
         player.isHost = false;
         nextHost.isHost = true;
+        this.callbacks.onToast(room, {
+          type: 'info',
+          code: 'HOST_MIGRATED',
+          messageAr: `انتقلت قيادة الغرفة إلى ${nextHost.name} 👑`,
+          messageEn: `${nextHost.name} is now the room host 👑`,
+        });
       }
     }
 
@@ -363,15 +398,49 @@ export class RoomManager {
     if (idx === -1) return { ok: false, errorCode: 'PLAYER_NOT_FOUND' };
 
     const [removed] = room.players.splice(idx, 1);
-    if (removed.socketId) {
-      this.socketIndex.delete(removed.socketId);
+    const removedSocketId = removed.socketId;
+    if (removedSocketId) {
+      this.socketIndex.delete(removedSocketId);
+      this.callbacks.onPlayerKicked?.(removedSocketId, {
+        messageAr: 'تم طردك من الغرفة من قِبل قائد الروم 🚫',
+        messageEn: 'You were kicked from the room by the host 🚫',
+      });
     }
 
-    if (room.currentRound && room.currentRound.guesserId === targetPlayerId && room.phase !== 'LOBBY') {
-      this.finishRound(room, 'PASSED');
-    } else {
-      this.emitUpdate(room);
+    this.callbacks.onToast(room, {
+      type: 'warning',
+      code: 'PLAYER_KICKED',
+      messageAr: `تم طرد ${removed.name} من الغرفة 🚫`,
+      messageEn: `${removed.name} was kicked from the room 🚫`,
+    });
+
+    const connectedPlayers = room.players.filter((p) => p.connected);
+    if (room.phase !== 'LOBBY' && room.phase !== 'GAME_OVER') {
+      if (connectedPlayers.length < 2) {
+        this.clearTimer(room);
+        room.phase = 'LOBBY';
+        room.currentRound = null;
+        this.emitUpdate(room);
+        return { ok: true };
+      }
+
+      if (
+        room.currentRound &&
+        room.currentRound.guesserId === targetPlayerId &&
+        room.phase !== 'ROUND_RESULT'
+      ) {
+        this.finishRound(room, 'PASSED');
+        return { ok: true };
+      }
+
+      if (room.phase === 'CLUE_SUBMISSION') {
+        if (this.checkAutoAdvanceFromClueSubmission(room)) return { ok: true };
+      } else if (room.phase === 'BASH_REVIEW') {
+        if (this.checkAutoAdvanceFromReview(room)) return { ok: true };
+      }
     }
+
+    this.emitUpdate(room);
     return { ok: true };
   }
 

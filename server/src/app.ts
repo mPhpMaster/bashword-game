@@ -63,6 +63,9 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
         }
       }
     },
+    onPlayerKicked: (socketId, payload) => {
+      io.to(socketId).emit('room:kicked', payload);
+    },
   });
 
   io.on('connection', (socket) => {

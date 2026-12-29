@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
+  Bot,
   Check,
   CheckCircle2,
+  Crown,
   Eye,
   Flame,
   Heart,
@@ -15,6 +17,10 @@ import {
   SkipForward,
   Sparkles,
   Trophy,
+  UserX,
+  Users,
+  WifiOff,
+  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -41,6 +47,7 @@ interface GameBoardProps {
   onOverrideAccept: () => Promise<{ ok: boolean }>;
   onNextRound: () => Promise<{ ok: boolean }>;
   onEndGame: () => Promise<{ ok: boolean }>;
+  onKickPlayer: (playerId: string) => Promise<{ ok: boolean }>;
   onReturnToLobby: () => Promise<{ ok: boolean }>;
   onLeaveRoom: () => void;
   onSendReaction: (emoji: string) => void;
@@ -58,6 +65,7 @@ export function GameBoard({
   onOverrideAccept,
   onNextRound,
   onEndGame,
+  onKickPlayer,
   onReturnToLobby,
   onLeaveRoom,
   onSendReaction,
@@ -75,6 +83,7 @@ export function GameBoard({
   const [guessInput, setGuessInput] = useState('');
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
+  const [playersModalOpen, setPlayersModalOpen] = useState(false);
 
   // Reset inputs when a new round or refill attempt starts
   useEffect(() => {
@@ -247,6 +256,7 @@ export function GameBoard({
   if (!round) return null;
 
   const activeGivers = room.players.filter((p) => p.connected && p.id !== round.guesserId);
+  const disconnectedPlayers = room.players.filter((p) => !p.connected);
   const mySubmittedSlots = new Map(
     round.clues.filter((c) => c.playerId === room.youId).map((c) => [c.slotIndex, c.rawText])
   );
@@ -311,6 +321,16 @@ export function GameBoard({
                 </span>
               </div>
             )}
+            <button
+              type="button"
+              onClick={() => setPlayersModalOpen(true)}
+              className={`bw-btn-ghost py-1 px-3 text-xs ${
+                disconnectedPlayers.length > 0 ? 'border-bash text-bash' : ''
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              {t.managePlayers} ({room.players.filter((p) => p.connected).length}/{room.players.length})
+            </button>
             {isHost && (
               <button
                 type="button"
@@ -331,6 +351,36 @@ export function GameBoard({
             </button>
           </div>
         </div>
+
+        {/* Live Disconnected Players Alert Banner */}
+        {disconnectedPlayers.length > 0 && (
+          <div className="p-2.5 rounded-xl bg-red-50 border-2 border-bash flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-red-950">
+            <div className="flex items-center gap-2 flex-wrap">
+              <WifiOff className="w-4 h-4 text-bash shrink-0 animate-pulse" />
+              <span>{t.disconnectedBanner}</span>
+              {disconnectedPlayers.map((dp) => (
+                <span
+                  key={dp.id}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white border border-bash text-red-900"
+                >
+                  <span>
+                    {dp.avatarEmoji} {dp.name}
+                  </span>
+                  {isHost && (
+                    <button
+                      type="button"
+                      onClick={() => onKickPlayer(dp.id)}
+                      className="text-[11px] font-black text-white bg-bash hover:bg-red-700 rounded-full px-2 py-0.5 inline-flex items-center gap-0.5"
+                    >
+                      <UserX className="w-3 h-3" />
+                      {t.kickPlayer}
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
 
         <PhaseTimer
           phaseEndsAt={room.phaseEndsAt}
@@ -850,6 +900,101 @@ export function GameBoard({
       <div className="pt-2">
         <ReactionBar reactions={reactions} onSend={onSendReaction} />
       </div>
+
+      {/* Players & Host Kick Modal */}
+      {playersModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4"
+          onClick={() => setPlayersModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.managePlayers}
+            className="bw-card w-full max-w-md p-5 space-y-4 max-h-[80vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-lg font-black flex items-center gap-2">
+                <Users className="w-5 h-5 text-cobalt" />
+                {t.managePlayers} ({room.players.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPlayersModalOpen(false)}
+                className="w-8 h-8 rounded-lg border-2 border-ink hover:bg-stone-100 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {room.players.map((p) => (
+                <div
+                  key={p.id}
+                  className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border-2 ${
+                    p.connected
+                      ? 'bg-paper border-ink'
+                      : 'bg-red-50 border-bash'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className="w-9 h-9 rounded-xl border-2 border-ink flex items-center justify-center text-lg shrink-0"
+                      style={{ backgroundColor: p.avatarColor }}
+                    >
+                      {p.avatarEmoji}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="font-extrabold text-sm truncate flex items-center gap-1.5">
+                        <span>{p.name}</span>
+                        {p.id === room.youId && (
+                          <span className="text-[10px] bg-cobalt text-white px-1.5 py-0.5 rounded-full">
+                            {t.you}
+                          </span>
+                        )}
+                        {p.isBot && (
+                          <span className="text-[10px] bg-ink text-white px-1.5 py-0.5 rounded-full inline-flex items-center gap-0.5">
+                            <Bot className="w-2.5 h-2.5" /> {t.botBadge}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 text-[11px] font-bold">
+                        {p.isHost && (
+                          <span className="inline-flex items-center gap-0.5 text-amber-700">
+                            <Crown className="w-3 h-3" /> {t.host}
+                          </span>
+                        )}
+                        {round.guesserId === p.id && (
+                          <span className="text-cobalt inline-flex items-center gap-0.5">
+                            <Eye className="w-3 h-3" /> {t.guesserBadge}
+                          </span>
+                        )}
+                        {!p.connected && (
+                          <span className="text-bash inline-flex items-center gap-0.5">
+                            <WifiOff className="w-3 h-3" /> {t.offline}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {isHost && p.id !== room.youId && (
+                    <button
+                      type="button"
+                      onClick={() => onKickPlayer(p.id)}
+                      className="bw-btn-bash py-1 px-2.5 text-xs shrink-0"
+                    >
+                      <UserX className="w-3.5 h-3.5" />
+                      {t.kickPlayer}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Leave Game Confirmation Modal (All Players) */}
       {confirmLeaveOpen && (
