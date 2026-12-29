@@ -288,6 +288,70 @@ export class RoomManager {
     this.emitUpdate(room);
   }
 
+  leaveRoom(roomCode: string, playerId: string): { ok: boolean; errorCode?: string } {
+    const room = this.getRoom(roomCode);
+    if (!room) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
+    const idx = room.players.findIndex((p) => p.id === playerId);
+    if (idx === -1) return { ok: false, errorCode: 'PLAYER_NOT_FOUND' };
+
+    const [removed] = room.players.splice(idx, 1);
+    if (removed.socketId) {
+      this.socketIndex.delete(removed.socketId);
+    }
+
+    // Transfer host to another connected human player if host left
+    if (removed.isHost) {
+      const nextHost = room.players.find((p) => !p.isBot && p.connected);
+      if (nextHost) {
+        nextHost.isHost = true;
+      }
+    }
+
+    // Clean up empty / bot-only room if no humans remain
+    const anyHumanLeft = room.players.some((p) => !p.isBot);
+    if (!anyHumanLeft) {
+      this.clearTimer(room);
+      this.rooms.delete(room.code);
+      return { ok: true };
+    }
+
+    this.callbacks.onToast(room, {
+      type: 'info',
+      code: 'PLAYER_LEFT',
+      messageAr: `غادر ${removed.name} الغرفة 👋`,
+      messageEn: `${removed.name} left the room 👋`,
+    });
+
+    const connectedPlayers = room.players.filter((p) => p.connected);
+    if (room.phase !== 'LOBBY' && room.phase !== 'GAME_OVER') {
+      if (connectedPlayers.length < 2) {
+        this.clearTimer(room);
+        room.phase = 'LOBBY';
+        room.currentRound = null;
+        this.emitUpdate(room);
+        return { ok: true };
+      }
+
+      if (
+        room.currentRound &&
+        room.currentRound.guesserId === playerId &&
+        room.phase !== 'ROUND_RESULT'
+      ) {
+        this.finishRound(room, 'PASSED');
+        return { ok: true };
+      }
+
+      if (room.phase === 'CLUE_SUBMISSION') {
+        if (this.checkAutoAdvanceFromClueSubmission(room)) return { ok: true };
+      } else if (room.phase === 'BASH_REVIEW') {
+        if (this.checkAutoAdvanceFromReview(room)) return { ok: true };
+      }
+    }
+
+    this.emitUpdate(room);
+    return { ok: true };
+  }
+
   kickPlayer(roomCode: string, requesterId: string, targetPlayerId: string): { ok: boolean; errorCode?: string } {
     const room = this.getRoom(roomCode);
     if (!room) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };

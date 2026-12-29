@@ -170,6 +170,12 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
       }
     );
 
+    socket.on('room:leave', (_payload: unknown, ack?: (res: unknown) => void) => {
+      const binding = roomManager.getSocketBinding(socket.id);
+      if (!binding) return ack?.({ ok: true });
+      ack?.(roomManager.leaveRoom(binding.roomCode, binding.playerId));
+    });
+
     socket.on('room:kick', (payload: { playerId: string }, ack?: (res: unknown) => void) => {
       const binding = roomManager.getSocketBinding(socket.id);
       if (!binding) return ack?.({ ok: false, errorCode: 'NOT_IN_ROOM' });

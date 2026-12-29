@@ -280,10 +280,15 @@ describe('RoomManager State Machine & Anti-Cheat Projector', () => {
     expect(reveal.currentRound?.previousBashedClues).toHaveLength(2);
     expect(reveal.score).toBe(1);
 
-    // Non-host cannot end game, while host can end game mid-match to jump to GAME_OVER
+    // Non-host cannot end game, can leave room cleanly, while host can end game mid-match
     expect(mgr.nextRound(room.code, p1.id).ok).toBe(true);
     expect(room.phase).toBe('CLUE_SUBMISSION');
     expect(mgr.endGame(room.code, j2.player.id).errorCode).toBe('HOST_ONLY');
+
+    // Regular player leaves room mid-match -> cleanly removed without crashing the room
+    expect(mgr.leaveRoom(room.code, j4.player.id).ok).toBe(true);
+    expect(room.players.some((p) => p.id === j4.player.id)).toBe(false);
+
     expect(mgr.endGame(room.code, p1.id).ok).toBe(true);
     expect(room.phase).toBe('GAME_OVER');
 

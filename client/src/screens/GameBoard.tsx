@@ -74,6 +74,7 @@ export function GameBoard({
   const [clueErrors, setClueErrors] = useState<(string | null)[]>([null, null]);
   const [guessInput, setGuessInput] = useState('');
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
 
   // Reset inputs when a new round or refill attempt starts
   useEffect(() => {
@@ -320,6 +321,14 @@ export function GameBoard({
                 {t.endGame}
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setConfirmLeaveOpen(true)}
+              className="bw-btn-ghost py-1 px-3 text-xs"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              {t.leaveGame}
+            </button>
           </div>
         </div>
 
@@ -841,6 +850,47 @@ export function GameBoard({
       <div className="pt-2">
         <ReactionBar reactions={reactions} onSend={onSendReaction} />
       </div>
+
+      {/* Leave Game Confirmation Modal (All Players) */}
+      {confirmLeaveOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4"
+          onClick={() => setConfirmLeaveOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.leaveGameConfirmTitle}
+            className="bw-card w-full max-w-sm p-6 space-y-4 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-100 border-2 border-ink flex items-center justify-center">
+              <LogOut className="w-6 h-6 text-ink" />
+            </div>
+            <h3 className="text-lg font-black">{t.leaveGameConfirmTitle}</h3>
+            <p className="text-sm font-semibold text-stone-600">{t.leaveGameConfirmDesc}</p>
+            <div className="flex items-center justify-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmLeaveOpen(false)}
+                className="bw-btn-ghost text-sm flex-1"
+              >
+                {t.cancel}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmLeaveOpen(false);
+                  onLeaveRoom();
+                }}
+                className="bw-btn-amber text-sm flex-1"
+              >
+                {t.confirmLeaveGame}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Host End-Game Confirmation Modal */}
       {confirmEndOpen && (

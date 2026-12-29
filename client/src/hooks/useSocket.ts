@@ -197,10 +197,11 @@ export function useBashwordSocket() {
 
   const leaveRoom = useCallback(() => {
     saveSession(null);
+    if (socketRef.current?.connected) {
+      socketRef.current.emit('room:leave');
+    }
     setRoom(null);
     prevPhaseRef.current = null;
-    socketRef.current?.disconnect();
-    socketRef.current?.connect();
   }, []);
 
   const updateSettings = useCallback(
