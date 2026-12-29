@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, Globe, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Globe, RotateCcw, LogOut, Volume2, VolumeX } from 'lucide-react';
 import { Locale } from '@bashword/shared';
 import { getT } from './i18n';
 import { sound } from './lib/sound';
@@ -147,6 +147,53 @@ export function App() {
       </main>
 
       <RulesModal open={rulesOpen} locale={locale} onClose={() => setRulesOpen(false)} />
+
+      {/* Rejoin Previous Game Prompt (shown on page refresh when session is still active) */}
+      {!socket.room && socket.pendingRejoin && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/55 backdrop-blur-xs p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.rejoinTitle}
+            className="bw-card w-full max-w-md p-6 space-y-4 text-center"
+          >
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-amberpop border-2 border-ink shadow-card-sm flex items-center justify-center">
+              <RotateCcw className="w-7 h-7 text-ink" />
+            </div>
+            <h2 className="text-xl font-black">{t.rejoinTitle}</h2>
+            <p className="text-sm font-semibold text-stone-700 leading-relaxed">
+              {t.rejoinDesc}{' '}
+              <span
+                className="inline-block font-display font-black px-2 py-0.5 rounded-lg bg-cobalt text-white border border-ink mx-1"
+                dir="ltr"
+              >
+                {socket.pendingRejoin.roomCode}
+              </span>{' '}
+              {t.rejoinAs} <span className="font-black text-ink">{socket.pendingRejoin.playerName}</span>.
+              <br />
+              {t.rejoinAsk}
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={socket.confirmRejoin}
+                className="bw-btn-mint flex-1 py-3 text-sm"
+              >
+                <RotateCcw className="w-4 h-4" />
+                {t.rejoinYes}
+              </button>
+              <button
+                type="button"
+                onClick={socket.declineRejoin}
+                className="bw-btn-ghost flex-1 py-3 text-sm"
+              >
+                <LogOut className="w-4 h-4" />
+                {t.rejoinNo}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

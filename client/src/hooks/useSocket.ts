@@ -23,7 +23,29 @@ interface StoredSession {
   reconnectToken: string;
 }
 
+export interface PendingRejoinInfo {
+  roomCode: string;
+  playerName: string;
+  reconnectToken: string;
+  phase: string;
+  playersCount: number;
+}
+
 const SESSION_KEY = 'bashword_session_v1';
+
+function syncRoomCodeInUrl(roomCode: string | null) {
+  try {
+    const url = new URL(window.location.href);
+    if (roomCode) {
+      url.searchParams.set('room', roomCode);
+    } else {
+      url.searchParams.delete('room');
+    }
+    window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+  } catch {
+    // ignore history errors
+  }
+}
 
 function saveSession(session: StoredSession | null) {
   try {
@@ -47,9 +69,15 @@ export function useBashwordSocket() {
   const socketRef = useRef<Socket | null>(null);
   const [connected, setConnected] = useState(false);
   const [room, setRoom] = useState<ProjectedRoomState | null>(null);
+  const roomRef = useRef<ProjectedRoomState | null>(null);
+  const [pendingRejoin, setPendingRejoin] = useState<PendingRejoinInfo | null>(null);
   const [reactions, setReactions] = useState<ReactionEvent[]>([]);
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
   const prevPhaseRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    roomRef.current = room;
+  }, [room]);
 
   useEffect(() => {
     const socket = io({
@@ -64,7 +92,10 @@ export function useBashwordSocket() {
     socket.on('connect', () => {
       setConnected(true);
       const saved = loadSession();
-      if (saved) {
+      if (!saved) return;
+
+      // If this tab already had the room open (brief network blip, NOT a page refresh), auto-rejoin silently
+      if (roomRef.current && roomRef.current.code === saved.roomCode) {
         socket.emit(
           'room:join',
           {
@@ -75,10 +106,38 @@ export function useBashwordSocket() {
           (res: { ok?: boolean }) => {
             if (!res?.ok) {
               saveSession(null);
+              syncRoomCodeInUrl(null);
+              setRoom(null);
             }
           }
         );
+        return;
       }
+
+      // Fresh page load / refresh: check if previous game session is still alive and ask the user!
+      socket.emit(
+        'room:check_session',
+        { roomCode: saved.roomCode, reconnectToken: saved.reconnectToken },
+        (res: {
+          exists?: boolean;
+          roomCode?: string;
+          playerName?: string;
+          phase?: string;
+          playersCount?: number;
+        }) => {
+          if (res?.exists && res.roomCode) {
+            setPendingRejoin({
+              roomCode: res.roomCode,
+              playerName: res.playerName || saved.playerName,
+              reconnectToken: saved.reconnectToken,
+              phase: res.phase || 'LOBBY',
+              playersCount: res.playersCount || 1,
+            });
+          } else {
+            saveSession(null);
+          }
+        }
+      );
     });
 
     socket.on('disconnect', () => {
@@ -101,6 +160,8 @@ export function useBashwordSocket() {
         }
       }
       prevPhaseRef.current = nextState.phase;
+      setPendingRejoin(null);
+      syncRoomCodeInUrl(nextState.code);
       setRoom(nextState);
     });
 
@@ -115,6 +176,8 @@ export function useBashwordSocket() {
       'room:kicked',
       (payload: { messageAr: string; messageEn: string }) => {
         saveSession(null);
+        syncRoomCodeInUrl(null);
+        setPendingRejoin(null);
         setRoom(null);
         prevPhaseRef.current = null;
         sound.playFail();
@@ -172,6 +235,8 @@ export function useBashwordSocket() {
       }>('room:create', { playerName, language, avatarEmoji });
       if (res.ok && res.roomCode && res.reconnectToken) {
         saveSession({ roomCode: res.roomCode, playerName, reconnectToken: res.reconnectToken });
+        syncRoomCodeInUrl(res.roomCode);
+        setPendingRejoin(null);
         sound.playPop();
       }
       return res;
@@ -189,6 +254,8 @@ export function useBashwordSocket() {
       }>('room:create_solo', { playerName, language, avatarEmoji, botCount });
       if (res.ok && res.roomCode && res.reconnectToken) {
         saveSession({ roomCode: res.roomCode, playerName, reconnectToken: res.reconnectToken });
+        syncRoomCodeInUrl(res.roomCode);
+        setPendingRejoin(null);
         sound.playPop();
       }
       return res;
@@ -212,6 +279,8 @@ export function useBashwordSocket() {
       }>('room:join', { roomCode, playerName, avatarEmoji });
       if (res.ok && res.roomCode && res.reconnectToken) {
         saveSession({ roomCode: res.roomCode, playerName, reconnectToken: res.reconnectToken });
+        syncRoomCodeInUrl(res.roomCode);
+        setPendingRejoin(null);
         sound.playPop();
       }
       return res;
@@ -219,8 +288,51 @@ export function useBashwordSocket() {
     [emitAsync]
   );
 
+  const confirmRejoin = useCallback(async () => {
+    if (!pendingRejoin) return { ok: false };
+    const res = await emitAsync<{
+      ok: boolean;
+      roomCode?: string;
+      reconnectToken?: string;
+      errorCode?: string;
+    }>('room:join', {
+      roomCode: pendingRejoin.roomCode,
+      playerName: pendingRejoin.playerName,
+      reconnectToken: pendingRejoin.reconnectToken,
+    });
+    if (res.ok && res.roomCode && res.reconnectToken) {
+      saveSession({
+        roomCode: res.roomCode,
+        playerName: pendingRejoin.playerName,
+        reconnectToken: res.reconnectToken,
+      });
+      syncRoomCodeInUrl(res.roomCode);
+      setPendingRejoin(null);
+      sound.playPop();
+    } else {
+      saveSession(null);
+      syncRoomCodeInUrl(null);
+      setPendingRejoin(null);
+    }
+    return res;
+  }, [emitAsync, pendingRejoin]);
+
+  const declineRejoin = useCallback(() => {
+    if (pendingRejoin && socketRef.current?.connected) {
+      socketRef.current.emit('room:abandon_session', {
+        roomCode: pendingRejoin.roomCode,
+        reconnectToken: pendingRejoin.reconnectToken,
+      });
+    }
+    saveSession(null);
+    syncRoomCodeInUrl(null);
+    setPendingRejoin(null);
+  }, [pendingRejoin]);
+
   const leaveRoom = useCallback(() => {
     saveSession(null);
+    syncRoomCodeInUrl(null);
+    setPendingRejoin(null);
     if (socketRef.current?.connected) {
       socketRef.current.emit('room:leave');
     }
@@ -296,12 +408,15 @@ export function useBashwordSocket() {
   return {
     connected,
     room,
+    pendingRejoin,
     reactions,
     toasts,
     createRoom,
     createSoloWithBots,
     addBot,
     joinRoom,
+    confirmRejoin,
+    declineRejoin,
     leaveRoom,
     updateSettings,
     uploadCustomPack,

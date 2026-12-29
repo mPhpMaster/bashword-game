@@ -337,6 +337,11 @@ describe('RoomManager State Machine & Anti-Cheat Projector', () => {
     expect(toasts).toContain('PLAYER_KICKED');
     expect(room.players.some((p) => p.id === j3.player.id)).toBe(false);
 
+    // Session check & abandon (for refresh rejoin prompt)
+    expect(mgr.checkSession(room.code, j4.player.reconnectToken).exists).toBe(true);
+    mgr.abandonSession(room.code, j4.player.reconnectToken);
+    expect(mgr.checkSession(room.code, j4.player.reconnectToken).exists).toBe(false);
+
     mgr.destroy();
   });
 });

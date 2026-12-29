@@ -323,6 +323,37 @@ export class RoomManager {
     this.emitUpdate(room);
   }
 
+  checkSession(roomCode: string, reconnectToken: string): {
+    exists: boolean;
+    roomCode?: string;
+    playerName?: string;
+    phase?: string;
+    playersCount?: number;
+  } {
+    const code = roomCode.trim().toUpperCase();
+    const room = this.rooms.get(code);
+    if (!room) return { exists: false };
+    const player = room.players.find((p) => p.reconnectToken === reconnectToken);
+    if (!player) return { exists: false };
+    return {
+      exists: true,
+      roomCode: room.code,
+      playerName: player.name,
+      phase: room.phase,
+      playersCount: room.players.length,
+    };
+  }
+
+  abandonSession(roomCode: string, reconnectToken: string): { ok: boolean } {
+    const code = roomCode.trim().toUpperCase();
+    const room = this.rooms.get(code);
+    if (!room) return { ok: true };
+    const player = room.players.find((p) => p.reconnectToken === reconnectToken);
+    if (!player) return { ok: true };
+    this.leaveRoom(room.code, player.id);
+    return { ok: true };
+  }
+
   leaveRoom(roomCode: string, playerId: string): { ok: boolean; errorCode?: string } {
     const room = this.getRoom(roomCode);
     if (!room) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };

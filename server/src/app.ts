@@ -173,6 +173,24 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
       }
     );
 
+    socket.on(
+      'room:check_session',
+      (payload: { roomCode: string; reconnectToken: string }, ack?: (res: unknown) => void) => {
+        ack?.(
+          roomManager.checkSession(payload?.roomCode || '', payload?.reconnectToken || '')
+        );
+      }
+    );
+
+    socket.on(
+      'room:abandon_session',
+      (payload: { roomCode: string; reconnectToken: string }, ack?: (res: unknown) => void) => {
+        ack?.(
+          roomManager.abandonSession(payload?.roomCode || '', payload?.reconnectToken || '')
+        );
+      }
+    );
+
     socket.on('room:leave', (_payload: unknown, ack?: (res: unknown) => void) => {
       const binding = roomManager.getSocketBinding(socket.id);
       if (!binding) return ack?.({ ok: true });
