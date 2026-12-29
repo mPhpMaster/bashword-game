@@ -289,7 +289,7 @@ export function useBashwordSocket() {
     if (!socket) return;
 
     discordJoinedRef.current = true;
-    const savedLocale = localStorage.getItem('bashword_locale') === 'en' ? 'en' : 'ar';
+    const savedLocale = localStorage.getItem('bashword_locale') === 'ar' ? 'ar' : 'en';
 
     socket.emit(
       'room:join_or_create_discord',

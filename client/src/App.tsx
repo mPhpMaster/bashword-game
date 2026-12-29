@@ -12,7 +12,7 @@ import { RulesModal } from './components/RulesModal';
 export function App() {
   const [locale, setLocale] = useState<Locale>(() => {
     const saved = localStorage.getItem('bashword_locale');
-    return saved === 'en' ? 'en' : 'ar';
+    return saved === 'ar' ? 'ar' : 'en';
   });
   const [muted, setMuted] = useState(() => sound.muted);
   const [rulesOpen, setRulesOpen] = useState(false);

@@ -129,9 +129,9 @@ export class RoomManager {
     avatarEmoji?: string;
   }): { room: RoomRecord; player: ServerPlayer } {
     const code = this.generateRoomCode();
-    const lang: PackLanguage = params.language ?? 'ar';
+    const lang: PackLanguage = params.language ?? 'en';
     const defaultPacks =
-      lang === 'en' ? ['en-classic'] : lang === 'mixed' ? ['ar-classic', 'en-classic'] : ['ar-classic'];
+      lang === 'ar' ? ['ar-classic'] : lang === 'mixed' ? ['en-classic', 'ar-classic'] : ['en-classic'];
 
     const playerId = crypto.randomUUID();
     const reconnectToken = crypto.randomBytes(16).toString('hex');

@@ -228,14 +228,14 @@ export interface ReactionEvent {
 }
 
 export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
-  language: 'ar',
+  language: 'en',
   mode: 'classic',
   totalRounds: 10,
   maxLives: 3,
   clueTimeSec: 45,
   reviewTimeSec: 25,
   guessTimeSec: 60,
-  wordPackIds: ['ar-classic'],
+  wordPackIds: ['en-classic'],
   allowTwoCluesForThreePlayers: true,
   replaceBashedClues: true,
   maxBashRefills: 2,
