@@ -262,3 +262,8 @@ export const AVATAR_COLORS = [
 export const AVATAR_EMOJIS = [
   '🦊', '🐼', '🦁', '🐙', '🦉', '🐸', '🐯', '🦄', '🐝', '🐧', '🦖', '🐨',
 ];
+
+export const REACTION_EMOJIS = [
+  '😂', '😭', '💥', '😱', '💀', '🔥',
+  '👏', '🤡', '🤔', '😤', '🥳', '❤️',
+] as const;

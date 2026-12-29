@@ -252,6 +252,8 @@ export function GameBoard({
             })}
           </div>
         </div>
+
+        <ReactionBar reactions={reactions} onSend={onSendReaction} />
       </div>
     );
   }
@@ -933,10 +935,8 @@ export function GameBoard({
         </div>
       )}
 
-      {/* Reaction Bar */}
-      <div className="pt-2">
-        <ReactionBar reactions={reactions} onSend={onSendReaction} />
-      </div>
+      {/* Side-Docked Reaction Bar (Right Edge) */}
+      <ReactionBar reactions={reactions} onSend={onSendReaction} />
 
       {/* Players & Host Kick Modal */}
       {playersModalOpen && (

@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import cors from 'cors';
 import { Server } from 'socket.io';
-import { FlagReason, PackLanguage, ReactionEvent, RoomSettings } from '@bashword/shared';
+import { FlagReason, PackLanguage, REACTION_EMOJIS, ReactionEvent, RoomSettings } from '@bashword/shared';
 import { RoomManager } from './roomManager.js';
 import { projectRoomState } from './projector.js';
 import { getPackSummaries } from './wordPacks.js';
@@ -400,7 +400,7 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
       const sender = room.players.find((p) => p.id === binding.playerId);
       if (!sender) return;
 
-      const allowed = ['💥', '😂', '😱', '👏', '🔥', '🤔'];
+      const allowed: readonly string[] = REACTION_EMOJIS;
       if (!allowed.includes(payload?.emoji)) return;
 
       const event: ReactionEvent = {
