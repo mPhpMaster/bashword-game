@@ -137,6 +137,10 @@ export const TRANSLATIONS = {
     roundLog: 'سجل الجولات',
     playAgain: 'العودة للوبي واللعب مجدداً',
     leaveRoom: 'مغادرة الغرفة',
+    endGame: 'إنهاء اللعبة',
+    endGameConfirmTitle: 'إنهاء المباراة الحالية؟',
+    endGameConfirmDesc: 'سيتم إنهاء المباراة الآن والانتقال مباشرة لشاشة النتائج النهائية للجميع.',
+    confirmEndGame: 'نعم، أنهِ اللعبة',
     errors: {
       ROOM_NOT_FOUND: 'الغرفة غير موجودة! تحقق من الرمز.',
       ROOM_FULL: 'الغرفة ممتلئة (الحد الأقصى 12 لاعباً).',
@@ -290,6 +294,10 @@ export const TRANSLATIONS = {
     roundLog: 'Round History',
     playAgain: 'Back to Lobby & Play Again',
     leaveRoom: 'Leave Room',
+    endGame: 'End Game',
+    endGameConfirmTitle: 'End current game?',
+    endGameConfirmDesc: 'This will finish the match now and take everyone to the final results screen.',
+    confirmEndGame: 'Yes, End Game',
     errors: {
       ROOM_NOT_FOUND: 'Room not found! Check the code.',
       ROOM_FULL: 'Room is full (max 12 players).',

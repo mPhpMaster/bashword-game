@@ -280,6 +280,13 @@ describe('RoomManager State Machine & Anti-Cheat Projector', () => {
     expect(reveal.currentRound?.previousBashedClues).toHaveLength(2);
     expect(reveal.score).toBe(1);
 
+    // Non-host cannot end game, while host can end game mid-match to jump to GAME_OVER
+    expect(mgr.nextRound(room.code, p1.id).ok).toBe(true);
+    expect(room.phase).toBe('CLUE_SUBMISSION');
+    expect(mgr.endGame(room.code, j2.player.id).errorCode).toBe('HOST_ONLY');
+    expect(mgr.endGame(room.code, p1.id).ok).toBe(true);
+    expect(room.phase).toBe('GAME_OVER');
+
     mgr.destroy();
   });
 });

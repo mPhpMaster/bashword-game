@@ -244,6 +244,12 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
       ack?.(roomManager.nextRound(binding.roomCode, binding.playerId));
     });
 
+    socket.on('game:end', (_payload: unknown, ack?: (res: unknown) => void) => {
+      const binding = roomManager.getSocketBinding(socket.id);
+      if (!binding) return ack?.({ ok: false, errorCode: 'NOT_IN_ROOM' });
+      ack?.(roomManager.endGame(binding.roomCode, binding.playerId));
+    });
+
     socket.on('game:return_lobby', (_payload: unknown, ack?: (res: unknown) => void) => {
       const binding = roomManager.getSocketBinding(socket.id);
       if (!binding) return ack?.({ ok: false, errorCode: 'NOT_IN_ROOM' });

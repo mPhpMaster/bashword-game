@@ -1024,6 +1024,27 @@ export class RoomManager {
     return { ok: true };
   }
 
+  endGame(roomCode: string, requesterId: string): { ok: boolean; errorCode?: string } {
+    const room = this.getRoom(roomCode);
+    if (!room) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
+    const requester = room.players.find((p) => p.id === requesterId);
+    if (!requester?.isHost) return { ok: false, errorCode: 'HOST_ONLY' };
+    if (room.phase === 'LOBBY' || room.phase === 'GAME_OVER') {
+      return { ok: false, errorCode: 'WRONG_PHASE' };
+    }
+
+    this.clearTimer(room);
+    room.phase = 'GAME_OVER';
+    this.callbacks.onToast(room, {
+      type: 'info',
+      code: 'HOST_ENDED_GAME',
+      messageAr: 'أنهى قائد الغرفة المباراة 🏁',
+      messageEn: 'Room host ended the game 🏁',
+    });
+    this.emitUpdate(room);
+    return { ok: true };
+  }
+
   returnToLobby(roomCode: string, requesterId: string): { ok: boolean; errorCode?: string } {
     const room = this.getRoom(roomCode);
     if (!room) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };

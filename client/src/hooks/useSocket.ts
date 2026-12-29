@@ -260,6 +260,8 @@ export function useBashwordSocket() {
 
   const nextRound = useCallback(() => emitAsync('round:next'), [emitAsync]);
 
+  const endGame = useCallback(() => emitAsync('game:end'), [emitAsync]);
+
   const returnToLobby = useCallback(() => emitAsync('game:return_lobby'), [emitAsync]);
 
   const sendReaction = useCallback((emoji: string) => {
@@ -287,6 +289,7 @@ export function useBashwordSocket() {
     passGuess,
     overrideAcceptGuess,
     nextRound,
+    endGame,
     returnToLobby,
     sendReaction,
   };

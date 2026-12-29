@@ -8,6 +8,8 @@ import {
   Flame,
   Heart,
   HelpCircle,
+  LogOut,
+  OctagonX,
   RotateCcw,
   Send,
   SkipForward,
@@ -38,7 +40,9 @@ interface GameBoardProps {
   onPassGuess: () => Promise<{ ok: boolean }>;
   onOverrideAccept: () => Promise<{ ok: boolean }>;
   onNextRound: () => Promise<{ ok: boolean }>;
+  onEndGame: () => Promise<{ ok: boolean }>;
   onReturnToLobby: () => Promise<{ ok: boolean }>;
+  onLeaveRoom: () => void;
   onSendReaction: (emoji: string) => void;
 }
 
@@ -53,7 +57,9 @@ export function GameBoard({
   onPassGuess,
   onOverrideAccept,
   onNextRound,
+  onEndGame,
   onReturnToLobby,
+  onLeaveRoom,
   onSendReaction,
 }: GameBoardProps) {
   const t = getT(locale);
@@ -67,6 +73,7 @@ export function GameBoard({
   const [clueInputs, setClueInputs] = useState<string[]>(['', '']);
   const [clueErrors, setClueErrors] = useState<(string | null)[]>([null, null]);
   const [guessInput, setGuessInput] = useState('');
+  const [confirmEndOpen, setConfirmEndOpen] = useState(false);
 
   // Reset inputs when a new round or refill attempt starts
   useEffect(() => {
@@ -177,14 +184,20 @@ export function GameBoard({
             </div>
           )}
 
-          {isHost ? (
-            <button type="button" onClick={onReturnToLobby} className="bw-btn-primary px-8 py-3">
-              <RotateCcw className="w-5 h-5" />
-              {t.playAgain}
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {isHost ? (
+              <button type="button" onClick={onReturnToLobby} className="bw-btn-primary px-8 py-3">
+                <RotateCcw className="w-5 h-5" />
+                {t.playAgain}
+              </button>
+            ) : (
+              <p className="text-sm font-bold text-stone-600">{t.waitingForHost}</p>
+            )}
+            <button type="button" onClick={onLeaveRoom} className="bw-btn-ghost px-5 py-3">
+              <LogOut className="w-4 h-4" />
+              {t.leaveRoom}
             </button>
-          ) : (
-            <p className="text-sm font-bold text-stone-600">{t.waitingForHost}</p>
-          )}
+          </div>
         </motion.div>
 
         {/* History Log */}
@@ -287,15 +300,27 @@ export function GameBoard({
             )}
           </div>
 
-          {guesser && (
-            <div className="flex items-center gap-2 px-3 py-1 rounded-xl bg-amberpop/30 border-2 border-ink text-xs font-extrabold">
-              <Eye className="w-3.5 h-3.5" />
-              <span>{t.guesserBadge}:</span>
-              <span>
-                {guesser.avatarEmoji} {guesser.name}
-              </span>
-            </div>
-          )}
+          <div className="flex items-center gap-2 flex-wrap">
+            {guesser && (
+              <div className="flex items-center gap-2 px-3 py-1 rounded-xl bg-amberpop/30 border-2 border-ink text-xs font-extrabold">
+                <Eye className="w-3.5 h-3.5" />
+                <span>{t.guesserBadge}:</span>
+                <span>
+                  {guesser.avatarEmoji} {guesser.name}
+                </span>
+              </div>
+            )}
+            {isHost && (
+              <button
+                type="button"
+                onClick={() => setConfirmEndOpen(true)}
+                className="bw-btn-bash py-1 px-3 text-xs"
+              >
+                <OctagonX className="w-3.5 h-3.5" />
+                {t.endGame}
+              </button>
+            )}
+          </div>
         </div>
 
         <PhaseTimer
@@ -816,6 +841,47 @@ export function GameBoard({
       <div className="pt-2">
         <ReactionBar reactions={reactions} onSend={onSendReaction} />
       </div>
+
+      {/* Host End-Game Confirmation Modal */}
+      {confirmEndOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4"
+          onClick={() => setConfirmEndOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.endGameConfirmTitle}
+            className="bw-card w-full max-w-sm p-6 space-y-4 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-red-100 border-2 border-bash flex items-center justify-center">
+              <OctagonX className="w-6 h-6 text-bash" />
+            </div>
+            <h3 className="text-lg font-black">{t.endGameConfirmTitle}</h3>
+            <p className="text-sm font-semibold text-stone-600">{t.endGameConfirmDesc}</p>
+            <div className="flex items-center justify-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmEndOpen(false)}
+                className="bw-btn-ghost text-sm flex-1"
+              >
+                {t.cancel}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  setConfirmEndOpen(false);
+                  await onEndGame();
+                }}
+                className="bw-btn-bash text-sm flex-1"
+              >
+                {t.confirmEndGame}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
