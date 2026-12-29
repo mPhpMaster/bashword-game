@@ -121,6 +121,8 @@ export function GameBoard({
       ? room.settings.reviewTimeSec
       : room.phase === 'GUESSING'
       ? room.settings.guessTimeSec
+      : room.phase === 'ROUND_RESULT'
+      ? 12
       : 0;
 
   // ===================== GAME OVER VIEW =====================
@@ -192,12 +194,14 @@ export function GameBoard({
 
           <div className="flex flex-wrap items-center justify-center gap-3">
             {isHost ? (
-              <button type="button" onClick={onReturnToLobby} className="bw-btn-primary px-8 py-3">
+              <button type="button" onClick={onReturnToLobby} className="bw-btn-amber px-8 py-3">
                 <RotateCcw className="w-5 h-5" />
                 {t.playAgain}
               </button>
             ) : (
-              <p className="text-sm font-bold text-stone-600">{t.waitingForHost}</p>
+              <p className="text-sm font-extrabold text-white bg-ink/25 border border-white/25 rounded-full px-4 py-1.5">
+                {t.waitingForHost}
+              </p>
             )}
             <button type="button" onClick={onLeaveRoom} className="bw-btn-ghost px-5 py-3">
               <LogOut className="w-4 h-4" />
@@ -838,7 +842,7 @@ export function GameBoard({
             {/* Next Round Button */}
             <div className="pt-2">
               {isHost || isGuesser ? (
-                <button type="button" onClick={onNextRound} className="bw-btn-primary px-8 py-3 text-base">
+                <button type="button" onClick={onNextRound} className="bw-btn-amber px-8 py-3 text-base">
                   {room.settings.mode !== 'endless' && room.roundsRemaining <= 0
                     ? t.viewFinalResults
                     : room.settings.mode === 'endless' && room.livesRemaining <= 0
@@ -847,7 +851,9 @@ export function GameBoard({
                   <ArrowRight className={`w-5 h-5 ${locale === 'ar' ? 'rotate-180' : ''}`} />
                 </button>
               ) : (
-                <p className="text-xs font-extrabold text-stone-500">{t.waitingNextRound}</p>
+                <p className="inline-block text-xs sm:text-sm font-extrabold text-white bg-ink/25 border border-white/25 rounded-full px-4 py-1.5">
+                  {t.waitingNextRound}
+                </p>
               )}
             </div>
           </motion.div>

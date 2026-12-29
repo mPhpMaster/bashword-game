@@ -19,6 +19,7 @@ import { BOT_PROFILES, decideBotGuess, pickBotClue } from './botBrain.js';
 
 const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ROOM_TTL_MS = 30 * 60 * 1000; // 30 minutes of inactivity
+const ROUND_RESULT_TIMER_SEC = 12; // Auto-advance to next round so nobody gets stuck waiting
 
 export interface RoomEventCallbacks {
   onRoomUpdated: (room: RoomRecord) => void;
@@ -1249,7 +1250,28 @@ export class RoomManager {
     });
 
     room.phase = 'ROUND_RESULT';
+    this.scheduleTimer(room, ROUND_RESULT_TIMER_SEC, () => {
+      if (room.phase === 'ROUND_RESULT') {
+        this.advanceFromRoundResult(room);
+      }
+    });
     this.emitUpdate(room);
+  }
+
+  private advanceFromRoundResult(room: RoomRecord): void {
+    const isGameOver =
+      room.settings.mode === 'endless'
+        ? room.livesRemaining <= 0
+        : room.roundsRemaining <= 0;
+
+    if (isGameOver) {
+      this.clearTimer(room);
+      room.phase = 'GAME_OVER';
+      this.emitUpdate(room);
+      return;
+    }
+
+    this.startNextRound(room);
   }
 
   nextRound(roomCode: string, requesterId: string): { ok: boolean; errorCode?: string } {
@@ -1262,18 +1284,7 @@ export class RoomManager {
       return { ok: false, errorCode: 'HOST_OR_GUESSER_ONLY' };
     }
 
-    const isGameOver =
-      room.settings.mode === 'endless'
-        ? room.livesRemaining <= 0
-        : room.roundsRemaining <= 0;
-
-    if (isGameOver) {
-      room.phase = 'GAME_OVER';
-      this.emitUpdate(room);
-      return { ok: true };
-    }
-
-    this.startNextRound(room);
+    this.advanceFromRoundResult(room);
     return { ok: true };
   }
 

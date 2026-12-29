@@ -167,7 +167,8 @@ describe('RoomManager State Machine & Anti-Cheat Projector', () => {
       language: 'ar',
     });
 
-    // Add 3 bots
+    // Add 3 bots (disable refill in this timing test so random bot crashes don't require a 2nd human review click)
+    mgr.updateSettings(room.code, human.id, { replaceBashedClues: false });
     expect(mgr.addBot(room.code, human.id).ok).toBe(true);
     expect(mgr.addBot(room.code, human.id).ok).toBe(true);
     expect(mgr.addBot(room.code, human.id).ok).toBe(true);
