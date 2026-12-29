@@ -53,6 +53,7 @@ export function useBashwordSocket() {
 
   useEffect(() => {
     const socket = io({
+      transports: ['websocket'],
       autoConnect: true,
       reconnection: true,
       reconnectionAttempts: 15,

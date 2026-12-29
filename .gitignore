@@ -4,5 +4,6 @@ client/dist/
 server/dist/
 shared/dist/
 .env
+.vercel
 *.log
 .DS_Store
