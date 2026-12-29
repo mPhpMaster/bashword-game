@@ -21,6 +21,7 @@ export function PhaseTimer({ phaseEndsAt, serverNow, totalSeconds }: PhaseTimerP
   }, [serverNow]);
 
   useEffect(() => {
+    lastTickRef.current = null;
     if (!phaseEndsAt) {
       setSecondsLeft(0);
       return;

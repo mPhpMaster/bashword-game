@@ -14,7 +14,7 @@ export function App() {
     const saved = localStorage.getItem('bashword_locale');
     return saved === 'en' ? 'en' : 'ar';
   });
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(() => sound.muted);
   const [rulesOpen, setRulesOpen] = useState(false);
 
   const socket = useBashwordSocket();
@@ -37,7 +37,7 @@ export function App() {
   const toggleMute = () => {
     const next = !muted;
     setMuted(next);
-    sound.muted = next;
+    sound.setMuted(next);
   };
 
   return (

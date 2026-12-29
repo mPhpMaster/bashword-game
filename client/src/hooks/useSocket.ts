@@ -154,6 +154,7 @@ export function useBashwordSocket() {
           sound.playBash();
         } else if (nextState.phase === 'ROUND_RESULT') {
           if (nextState.currentRound?.outcome === 'CORRECT') sound.playSuccess();
+          else if (nextState.currentRound?.outcome === 'PASSED') sound.playPass();
           else sound.playFail();
         } else if (nextState.phase === 'GUESSING') {
           sound.playPop();
@@ -166,6 +167,7 @@ export function useBashwordSocket() {
     });
 
     socket.on('reaction:broadcast', (event: ReactionEvent) => {
+      sound.playReaction();
       setReactions((prev) => [...prev.slice(-14), event]);
       setTimeout(() => {
         setReactions((prev) => prev.filter((r) => r.id !== event.id));
