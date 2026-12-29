@@ -1,0 +1,686 @@
+import { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
+import {
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Eye,
+  Flame,
+  Heart,
+  HelpCircle,
+  RotateCcw,
+  Send,
+  SkipForward,
+  Sparkles,
+  Trophy,
+  Zap,
+} from 'lucide-react';
+import {
+  FlagReason,
+  isGuessCloseMatch,
+  Locale,
+  ProjectedRoomState,
+  ReactionEvent,
+} from '@bashword/shared';
+import { getT } from '../i18n';
+import { PhaseTimer } from '../components/PhaseTimer';
+import { ClueCard } from '../components/ClueCard';
+import { ReactionBar } from '../components/ReactionBar';
+
+interface GameBoardProps {
+  room: ProjectedRoomState;
+  locale: Locale;
+  reactions: ReactionEvent[];
+  onSubmitClue: (text: string, slotIndex: number) => Promise<{ ok: boolean; errorCode?: string }>;
+  onToggleFlag: (clueId: string, reason: FlagReason) => Promise<{ ok: boolean }>;
+  onMarkReviewReady: () => Promise<{ ok: boolean }>;
+  onSubmitGuess: (text: string) => Promise<{ ok: boolean; errorCode?: string }>;
+  onPassGuess: () => Promise<{ ok: boolean }>;
+  onOverrideAccept: () => Promise<{ ok: boolean }>;
+  onNextRound: () => Promise<{ ok: boolean }>;
+  onReturnToLobby: () => Promise<{ ok: boolean }>;
+  onSendReaction: (emoji: string) => void;
+}
+
+export function GameBoard({
+  room,
+  locale,
+  reactions,
+  onSubmitClue,
+  onToggleFlag,
+  onMarkReviewReady,
+  onSubmitGuess,
+  onPassGuess,
+  onOverrideAccept,
+  onNextRound,
+  onReturnToLobby,
+  onSendReaction,
+}: GameBoardProps) {
+  const t = getT(locale);
+  const round = room.currentRound;
+  const me = room.players.find((p) => p.id === room.youId);
+  const isHost = Boolean(me?.isHost);
+  const isGuesser = Boolean(round && round.guesserId === room.youId);
+  const guesser = round ? room.players.find((p) => p.id === round.guesserId) : undefined;
+  const playerMap = new Map(room.players.map((p) => [p.id, p]));
+
+  const [clueInputs, setClueInputs] = useState<string[]>(['', '']);
+  const [clueErrors, setClueErrors] = useState<(string | null)[]>([null, null]);
+  const [guessInput, setGuessInput] = useState('');
+
+  // Reset inputs when a new round starts
+  useEffect(() => {
+    setClueInputs(['', '']);
+    setClueErrors([null, null]);
+    setGuessInput('');
+  }, [round?.roundNumber, round?.reclueUsed]);
+
+  const translateErr = (code?: string) => {
+    if (!code) return null;
+    return (t.errors as Record<string, string>)[code] || code;
+  };
+
+  const handleClueSubmit = async (slotIdx: number, e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await onSubmitClue(clueInputs[slotIdx] || '', slotIdx);
+    setClueErrors((prev) => {
+      const next = [...prev];
+      next[slotIdx] = res.ok ? null : translateErr(res.errorCode);
+      return next;
+    });
+  };
+
+  const handleGuessSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!guessInput.trim()) return;
+    await onSubmitGuess(guessInput.trim());
+  };
+
+  const totalTimerSec =
+    room.phase === 'CLUE_SUBMISSION'
+      ? room.settings.clueTimeSec
+      : room.phase === 'BASH_REVIEW'
+      ? room.settings.reviewTimeSec
+      : room.phase === 'GUESSING'
+      ? room.settings.guessTimeSec
+      : 0;
+
+  // ===================== GAME OVER VIEW =====================
+  if (room.phase === 'GAME_OVER') {
+    const awardLabels: Record<string, string> = {
+      BASH_MAGNET: t.awardBashMagnet,
+      LONE_WOLF: t.awardLoneWolf,
+      CLUTCH_GUESSER: t.awardClutchGuesser,
+    };
+
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-8 space-y-6">
+        <motion.div
+          initial={{ scale: 0.9, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          className="bw-card p-6 sm:p-8 text-center bg-amber-50"
+        >
+          <div className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-amberpop border-2 border-ink shadow-card-sm flex items-center justify-center">
+            <Trophy className="w-9 h-9 text-ink" />
+          </div>
+          <h1 className="text-3xl font-black mb-4">{t.gameOverTitle}</h1>
+
+          <div className="grid grid-cols-2 gap-4 max-w-sm mx-auto mb-6">
+            <div className="p-4 rounded-2xl bg-white border-2 border-ink shadow-card-sm">
+              <div className="text-xs font-extrabold text-stone-500">{t.finalScore}</div>
+              <div className="text-4xl font-black text-cobalt font-display">
+                {room.score}
+                {room.settings.mode !== 'endless' && (
+                  <span className="text-lg text-stone-400">/{room.settings.totalRounds}</span>
+                )}
+              </div>
+            </div>
+            <div className="p-4 rounded-2xl bg-white border-2 border-ink shadow-card-sm">
+              <div className="text-xs font-extrabold text-stone-500">{t.bestStreak}</div>
+              <div className="text-4xl font-black text-amberpop font-display">
+                {room.bestStreak} 🔥
+              </div>
+            </div>
+          </div>
+
+          {room.awards.length > 0 && (
+            <div className="mb-6">
+              <h2 className="text-sm font-black uppercase text-stone-600 mb-3">
+                {t.awardsTitle}
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {room.awards.map((award) => {
+                  const p = playerMap.get(award.playerId);
+                  if (!p) return null;
+                  return (
+                    <div
+                      key={award.code}
+                      className="p-3 rounded-xl bg-white border-2 border-ink shadow-card-sm flex items-center gap-3 text-start"
+                    >
+                      <span
+                        className="w-10 h-10 rounded-xl border-2 border-ink flex items-center justify-center text-xl shrink-0"
+                        style={{ backgroundColor: p.avatarColor }}
+                      >
+                        {p.avatarEmoji}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-cobalt">
+                          {awardLabels[award.code] || award.code}
+                        </div>
+                        <div className="font-extrabold truncate">{p.name}</div>
+                        <div className="text-xs font-bold text-stone-500">×{award.value}</div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {isHost ? (
+            <button type="button" onClick={onReturnToLobby} className="bw-btn-primary px-8 py-3">
+              <RotateCcw className="w-5 h-5" />
+              {t.playAgain}
+            </button>
+          ) : (
+            <p className="text-sm font-bold text-stone-600">{t.waitingForHost}</p>
+          )}
+        </motion.div>
+
+        {/* History Log */}
+        <div className="bw-card p-5">
+          <h2 className="text-lg font-black mb-3">{t.roundLog}</h2>
+          <div className="space-y-2">
+            {room.history.map((h) => {
+              const g = playerMap.get(h.guesserId);
+              return (
+                <div
+                  key={h.roundNumber}
+                  className="p-3 rounded-xl bg-paper border-2 border-ink/60 flex flex-wrap items-center justify-between gap-2 text-sm"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="font-display font-black text-stone-400">#{h.roundNumber}</span>
+                    <span className="font-black text-base">{h.secretWord}</span>
+                    <span className="text-xs font-bold text-stone-500">
+                      ({g?.avatarEmoji} {g?.name})
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs font-extrabold">
+                    <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-900 border border-bash">
+                      💥 {h.bashedCluesCount}
+                    </span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full border border-ink ${
+                        h.outcome === 'CORRECT'
+                          ? 'bg-mint text-white'
+                          : h.outcome === 'PASSED'
+                          ? 'bg-amberpop text-ink'
+                          : 'bg-bash text-white'
+                      }`}
+                    >
+                      {h.outcome}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!round) return null;
+
+  const activeGivers = room.players.filter((p) => p.connected && p.id !== round.guesserId);
+  const mySubmittedSlots = new Map(
+    round.clues.filter((c) => c.playerId === room.youId).map((c) => [c.slotIndex, c.rawText])
+  );
+  const isMeReadyInReview = round.reviewReadyIds.includes(room.youId);
+
+  const closeGuessCandidate =
+    room.phase === 'ROUND_RESULT' &&
+    round.outcome === 'WRONG' &&
+    Boolean(round.guessText && round.secretWord && isGuessCloseMatch(round.guessText, round.secretWord));
+
+  return (
+    <div className="max-w-4xl mx-auto px-4 py-5 space-y-5">
+      {/* Top HUD Bar */}
+      <div className="bw-card p-3.5 sm:p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="bw-pill bg-cobalt text-white font-display">
+              {t.round} #{round.roundNumber}
+            </span>
+            <span className="bw-pill bg-emerald-100 text-emerald-950">
+              <Trophy className="w-3.5 h-3.5 text-mint" />
+              {t.score}: {room.score}
+            </span>
+            {room.streak > 0 && (
+              <span className="bw-pill bg-amber-100 text-amber-950">
+                <Flame className="w-3.5 h-3.5 text-orange-600" />
+                {room.streak}
+              </span>
+            )}
+            {room.settings.mode === 'endless' ? (
+              <span className="bw-pill bg-red-100 text-red-950">
+                <Heart className="w-3.5 h-3.5 text-bash fill-current" />
+                {room.livesRemaining}
+              </span>
+            ) : (
+              <span className="bw-pill bg-paper text-stone-700">
+                {t.remaining}: {room.roundsRemaining}
+              </span>
+            )}
+          </div>
+
+          {guesser && (
+            <div className="flex items-center gap-2 px-3 py-1 rounded-xl bg-amberpop/30 border-2 border-ink text-xs font-extrabold">
+              <Eye className="w-3.5 h-3.5" />
+              <span>{t.guesserBadge}:</span>
+              <span>
+                {guesser.avatarEmoji} {guesser.name}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <PhaseTimer
+          phaseEndsAt={room.phaseEndsAt}
+          serverNow={room.serverNow}
+          totalSeconds={totalTimerSec}
+        />
+      </div>
+
+      {/* ===================== PHASE 1: CLUE SUBMISSION ===================== */}
+      {room.phase === 'CLUE_SUBMISSION' && (
+        <div className="space-y-5">
+          {isGuesser ? (
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="bw-card p-8 text-center bg-amber-50 space-y-4"
+            >
+              <div className="w-16 h-16 mx-auto rounded-2xl bg-amberpop border-2 border-ink shadow-card-sm flex items-center justify-center">
+                <HelpCircle className="w-9 h-9 text-ink" />
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-black">{t.guesserWaitingTitle}</h2>
+              <p className="text-stone-700 font-semibold max-w-md mx-auto">
+                {t.guesserWaitingDesc}
+              </p>
+
+              <div className="pt-2 flex flex-wrap justify-center gap-2">
+                {activeGivers.map((g) => {
+                  const count = round.submissionProgress[g.id] ?? 0;
+                  const done = count >= round.cluesPerGiver;
+                  return (
+                    <span
+                      key={g.id}
+                      className={`bw-pill ${
+                        done ? 'bg-mint text-white' : 'bg-white text-stone-600'
+                      }`}
+                    >
+                      <span>{g.avatarEmoji}</span>
+                      <span>{g.name}</span>
+                      <span>
+                        {done
+                          ? `✓`
+                          : round.cluesPerGiver > 1
+                          ? `${count}/${round.cluesPerGiver}`
+                          : '...'}
+                      </span>
+                    </span>
+                  );
+                })}
+              </div>
+            </motion.div>
+          ) : (
+            <>
+              {/* Secret Word Showcase */}
+              <motion.div
+                initial={{ scale: 0.94, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                className="bw-card p-6 sm:p-8 text-center bg-cobalt text-white relative overflow-hidden"
+              >
+                <div className="text-xs font-extrabold uppercase tracking-wider opacity-85 mb-2">
+                  {t.secretWordLabel}
+                  {round.secretWord?.category ? ` • ${round.secretWord.category}` : ''}
+                </div>
+                <div className="text-4xl sm:text-6xl font-black tracking-tight py-1">
+                  {round.secretWord?.word}
+                </div>
+              </motion.div>
+
+              {/* Clue Submission Form(s) */}
+              <div className="bw-card p-5 sm:p-6 space-y-4">
+                <h3 className="text-base sm:text-lg font-black">
+                  {round.cluesPerGiver > 1 ? t.writeTwoCluesPrompt : t.writeCluePrompt}
+                </h3>
+
+                <div className="space-y-4">
+                  {Array.from({ length: round.cluesPerGiver }).map((_, slotIdx) => {
+                    const submittedVal = mySubmittedSlots.get(slotIdx);
+                    return (
+                      <form
+                        key={slotIdx}
+                        onSubmit={(e) => handleClueSubmit(slotIdx, e)}
+                        className="space-y-2"
+                      >
+                        {round.cluesPerGiver > 1 && (
+                          <label className="text-xs font-extrabold text-stone-600">
+                            {t.clueSlot} #{slotIdx + 1}
+                          </label>
+                        )}
+                        <div className="flex flex-col sm:flex-row gap-2.5">
+                          <input
+                            type="text"
+                            value={clueInputs[slotIdx] ?? ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setClueInputs((prev) => {
+                                const next = [...prev];
+                                next[slotIdx] = val;
+                                return next;
+                              });
+                            }}
+                            placeholder={submittedVal || t.cluePlaceholder}
+                            className="bw-input text-lg flex-1"
+                            autoComplete="off"
+                          />
+                          <button type="submit" className="bw-btn-mint px-6 py-3 shrink-0">
+                            <Send className="w-4 h-4" />
+                            {t.submitClue}
+                          </button>
+                        </div>
+
+                        {clueErrors[slotIdx] && (
+                          <p className="text-xs font-extrabold text-bash flex items-center gap-1">
+                            <Zap className="w-3.5 h-3.5" /> {clueErrors[slotIdx]}
+                          </p>
+                        )}
+
+                        {submittedVal && !clueErrors[slotIdx] && (
+                          <p className="text-xs font-extrabold text-emerald-700 flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            {t.clueSubmitted}: <span className="underline">{submittedVal}</span>
+                          </p>
+                        )}
+                      </form>
+                    );
+                  })}
+                </div>
+
+                {/* Live team progress */}
+                <div className="pt-3 border-t-2 border-stone-100 flex flex-wrap gap-2">
+                  {activeGivers.map((g) => {
+                    const count = round.submissionProgress[g.id] ?? 0;
+                    const done = count >= round.cluesPerGiver;
+                    return (
+                      <span
+                        key={g.id}
+                        className={`bw-pill ${
+                          done ? 'bg-emerald-100 text-emerald-950' : 'bg-paper text-stone-500'
+                        }`}
+                      >
+                        {g.avatarEmoji} {g.name}: {done ? t.submittedStatus : t.writingStatus}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* ===================== PHASE 2: BASH REVIEW ===================== */}
+      {room.phase === 'BASH_REVIEW' && (
+        <div className="space-y-5">
+          {isGuesser ? (
+            <div className="bw-card p-8 text-center bg-amber-50 space-y-4">
+              <motion.div
+                animate={{ rotate: [-4, 4, -4] }}
+                transition={{ repeat: Infinity, duration: 1.4 }}
+                className="text-5xl"
+              >
+                💥
+              </motion.div>
+              <h2 className="text-2xl font-black">{t.reviewTitle}</h2>
+              <p className="text-stone-700 font-semibold max-w-md mx-auto">
+                {t.guesserReviewWaitDesc}
+              </p>
+              {round.bashedCount > 0 && (
+                <div className="inline-block px-4 py-2 rounded-xl bg-bash text-white border-2 border-ink font-black">
+                  {round.bashedCount} {t.bashedHiddenNotice}
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="bw-card p-5 bg-red-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-extrabold text-cobalt mb-0.5">
+                    {t.secretWordLabel}: <span className="text-ink">{round.secretWord?.word}</span>
+                  </div>
+                  <h2 className="text-xl font-black">{t.reviewTitle}</h2>
+                  <p className="text-xs sm:text-sm text-stone-600 font-semibold">
+                    {t.reviewSubtitle}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onMarkReviewReady}
+                  className={isMeReadyInReview ? 'bw-btn-mint shrink-0' : 'bw-btn-primary shrink-0'}
+                >
+                  <Check className="w-4 h-4" />
+                  {isMeReadyInReview ? t.waitingOthersReady : t.readyToReveal} (
+                  {round.reviewReadyIds.length}/{activeGivers.length})
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {round.clues.map((clue) => (
+                  <ClueCard
+                    key={clue.id}
+                    clue={clue}
+                    author={playerMap.get(clue.playerId)}
+                    locale={locale}
+                    canReview={true}
+                    youId={room.youId}
+                    onToggleFlag={onToggleFlag}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* ===================== PHASE 3: GUESSING ===================== */}
+      {room.phase === 'GUESSING' && (
+        <div className="space-y-5">
+          {/* Header summary */}
+          <div className="bw-card p-5 flex flex-wrap items-center justify-between gap-3 bg-emerald-50/60">
+            <div>
+              <h2 className="text-xl font-black">{t.guessPhaseTitle}</h2>
+              {!isGuesser && round.secretWord && (
+                <p className="text-sm font-extrabold text-cobalt">
+                  {t.secretWordLabel}: {round.secretWord.word}
+                </p>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="bw-pill bg-mint text-white">
+                {t.survivingClues}: {round.validCount}
+              </span>
+              {round.bashedCount + round.invalidCount > 0 && (
+                <span className="bw-pill bg-bash text-white">
+                  {round.bashedCount + round.invalidCount} {t.bashedHiddenNotice}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Clue Cards */}
+          {round.clues.length === 0 ? (
+            <div className="bw-card p-8 text-center bg-red-50 space-y-2">
+              <div className="text-4xl">💥😱</div>
+              <p className="text-base sm:text-lg font-black text-red-950">{t.allBashedNotice}</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {round.clues.map((clue) => (
+                <ClueCard
+                  key={clue.id}
+                  clue={clue}
+                  author={playerMap.get(clue.playerId)}
+                  locale={locale}
+                  youId={room.youId}
+                  showAuthor={!isGuesser}
+                />
+              ))}
+            </div>
+          )}
+
+          {/* Guesser Action Box or Spectator Banner */}
+          {isGuesser ? (
+            <form onSubmit={handleGuessSubmit} className="bw-card p-5 space-y-3 bg-amber-50">
+              <input
+                type="text"
+                value={guessInput}
+                onChange={(e) => setGuessInput(e.target.value)}
+                placeholder={t.guessPlaceholder}
+                className="bw-input text-xl text-center font-black"
+                autoFocus
+                autoComplete="off"
+              />
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <button
+                  type="submit"
+                  disabled={!guessInput.trim()}
+                  className="bw-btn-mint flex-1 py-3 text-base"
+                >
+                  <Sparkles className="w-5 h-5" />
+                  {t.submitGuess}
+                </button>
+                <button
+                  type="button"
+                  onClick={onPassGuess}
+                  className="bw-btn-ghost sm:w-44 py-3 text-base"
+                >
+                  <SkipForward className="w-5 h-5" />
+                  {t.passTurn}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="bw-card p-5 text-center text-sm font-extrabold text-stone-600">
+              {t.watchingGuesser}{' '}
+              <span className="text-ink">
+                {guesser?.avatarEmoji} {guesser?.name}
+              </span>
+              ...
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ===================== PHASE 4: ROUND RESULT ===================== */}
+      {room.phase === 'ROUND_RESULT' && (
+        <div className="space-y-5">
+          <motion.div
+            initial={{ scale: 0.92, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            className={`bw-card p-6 sm:p-8 text-center space-y-4 ${
+              round.outcome === 'CORRECT'
+                ? 'bg-emerald-50'
+                : round.outcome === 'PASSED'
+                ? 'bg-amber-50'
+                : 'bg-red-50'
+            }`}
+          >
+            <h2 className="text-2xl sm:text-3xl font-black">
+              {round.outcome === 'CORRECT'
+                ? t.outcomeCorrect
+                : round.outcome === 'PASSED'
+                ? t.outcomePassed
+                : round.outcome === 'TIMEOUT'
+                ? t.outcomeTimeout
+                : t.outcomeWrong}
+            </h2>
+
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              <div className="px-6 py-3 rounded-2xl bg-cobalt text-white border-2 border-ink shadow-card-sm">
+                <div className="text-[11px] font-bold opacity-80">{t.secretWordLabel}</div>
+                <div className="text-3xl font-black">{round.secretWord?.word}</div>
+              </div>
+
+              {round.guessText && (
+                <div className="px-6 py-3 rounded-2xl bg-white text-ink border-2 border-ink shadow-card-sm">
+                  <div className="text-[11px] font-bold text-stone-500">{t.guesserAnswered}</div>
+                  <div className="text-3xl font-black">{round.guessText}</div>
+                </div>
+              )}
+            </div>
+
+            {/* Close-guess team override button for clue-givers */}
+            {!isGuesser && round.outcome === 'WRONG' && round.guessText && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={onOverrideAccept}
+                  disabled={round.overrideAcceptedBy.includes(room.youId)}
+                  className={closeGuessCandidate ? 'bw-btn-mint' : 'bw-btn-ghost text-sm'}
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  {round.overrideAcceptedBy.includes(room.youId)
+                    ? `${t.overrideVoted} (${round.overrideAcceptedBy.length})`
+                    : t.acceptCloseGuess}
+                </button>
+              </div>
+            )}
+
+            {/* Next Round Button */}
+            <div className="pt-2">
+              {isHost || isGuesser ? (
+                <button type="button" onClick={onNextRound} className="bw-btn-primary px-8 py-3 text-base">
+                  {room.settings.mode !== 'endless' && room.roundsRemaining <= 0
+                    ? t.viewFinalResults
+                    : room.settings.mode === 'endless' && room.livesRemaining <= 0
+                    ? t.viewFinalResults
+                    : t.nextRound}
+                  <ArrowRight className={`w-5 h-5 ${locale === 'ar' ? 'rotate-180' : ''}`} />
+                </button>
+              ) : (
+                <p className="text-xs font-extrabold text-stone-500">{t.waitingNextRound}</p>
+              )}
+            </div>
+          </motion.div>
+
+          {/* Reveal ALL Clues including BASHED ones! */}
+          <div className="space-y-3">
+            <h3 className="text-base font-black">{t.allCluesReveal}</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {round.clues.map((clue) => (
+                <ClueCard
+                  key={clue.id}
+                  clue={clue}
+                  author={playerMap.get(clue.playerId)}
+                  locale={locale}
+                  youId={room.youId}
+                  showAuthor={true}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reaction Bar */}
+      <div className="pt-2">
+        <ReactionBar reactions={reactions} onSend={onSendReaction} />
+      </div>
+    </div>
+  );
+}

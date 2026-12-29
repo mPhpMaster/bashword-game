@@ -1,0 +1,50 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-paper text-ink font-sans antialiased selection:bg-amberpop/30;
+    background-image: radial-gradient(#18181b1a 1px, transparent 1px);
+    background-size: 20px 20px;
+    min-height: 100vh;
+  }
+}
+
+@layer components {
+  .bw-card {
+    @apply bg-white border-2 border-ink rounded-2xl shadow-card;
+  }
+
+  .bw-btn {
+    @apply inline-flex items-center justify-center gap-2 font-bold border-2 border-ink rounded-xl px-4 py-2.5 shadow-card-sm transition-all duration-100 select-none disabled:bg-stone-200 disabled:text-stone-600 disabled:border-stone-400 disabled:shadow-none disabled:cursor-not-allowed active:translate-y-[2px] active:shadow-none;
+  }
+
+  .bw-btn-primary {
+    @apply bw-btn bg-cobalt text-white hover:bg-blue-700;
+  }
+
+  .bw-btn-amber {
+    @apply bw-btn bg-amberpop text-ink hover:bg-amber-400;
+  }
+
+  .bw-btn-mint {
+    @apply bw-btn bg-mint text-white hover:bg-emerald-600;
+  }
+
+  .bw-btn-bash {
+    @apply bw-btn bg-bash text-white hover:bg-red-600;
+  }
+
+  .bw-btn-ghost {
+    @apply bw-btn bg-white text-ink hover:bg-stone-100;
+  }
+
+  .bw-input {
+    @apply w-full bg-white border-2 border-ink rounded-xl px-4 py-3 text-base font-semibold outline-none focus:ring-4 focus:ring-cobalt/20 focus:border-cobalt transition-all;
+  }
+
+  .bw-pill {
+    @apply inline-flex items-center gap-1.5 text-xs font-extrabold border-2 border-ink rounded-full px-3 py-1;
+  }
+}

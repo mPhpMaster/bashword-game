@@ -1,0 +1,1077 @@
+import crypto from 'node:crypto';
+import {
+  AVATAR_COLORS,
+  AVATAR_EMOJIS,
+  ClueEntry,
+  DEFAULT_ROOM_SETTINGS,
+  evaluateClues,
+  FlagReason,
+  isGuessExactMatch,
+  PackLanguage,
+  RoomSettings,
+  RoundOutcome,
+  validateSingleClue,
+  WordEntry,
+} from '@bashword/shared';
+import { RoomRecord, ServerPlayer } from './roomTypes.js';
+import { buildWordPool, WordPackDefinition } from './wordPacks.js';
+import { BOT_PROFILES, decideBotGuess, pickBotClue } from './botBrain.js';
+
+const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const ROOM_TTL_MS = 30 * 60 * 1000; // 30 minutes of inactivity
+
+export interface RoomEventCallbacks {
+  onRoomUpdated: (room: RoomRecord) => void;
+  onToast: (
+    room: RoomRecord,
+    payload: { type: 'info' | 'warning' | 'success'; code: string; messageAr: string; messageEn: string }
+  ) => void;
+}
+
+export class RoomManager {
+  private rooms = new Map<string, RoomRecord>();
+  private socketIndex = new Map<string, { roomCode: string; playerId: string }>();
+  private callbacks: RoomEventCallbacks;
+  private gcInterval: ReturnType<typeof setInterval> | null = null;
+  private botDelayScale: number;
+
+  constructor(callbacks: RoomEventCallbacks, enableGc = true, botDelayScale = 1) {
+    this.callbacks = callbacks;
+    this.botDelayScale = botDelayScale;
+    if (enableGc) {
+      this.gcInterval = setInterval(() => this.cleanupIdleRooms(), 5 * 60 * 1000);
+      this.gcInterval.unref?.();
+    }
+  }
+
+  destroy(): void {
+    if (this.gcInterval) clearInterval(this.gcInterval);
+    for (const room of this.rooms.values()) {
+      this.clearTimer(room);
+    }
+    this.rooms.clear();
+    this.socketIndex.clear();
+  }
+
+  getRoom(code: string): RoomRecord | undefined {
+    return this.rooms.get(code.toUpperCase());
+  }
+
+  getSocketBinding(socketId: string): { roomCode: string; playerId: string } | undefined {
+    return this.socketIndex.get(socketId);
+  }
+
+  private generateRoomCode(): string {
+    for (let attempt = 0; attempt < 50; attempt++) {
+      let code = '';
+      for (let i = 0; i < 4; i++) {
+        code += ROOM_CODE_CHARS[Math.floor(Math.random() * ROOM_CODE_CHARS.length)];
+      }
+      if (!this.rooms.has(code)) return code;
+    }
+    return crypto.randomBytes(3).toString('hex').toUpperCase().slice(0, 5);
+  }
+
+  private pickAvatar(existingCount: number): { color: string; emoji: string } {
+    return {
+      color: AVATAR_COLORS[existingCount % AVATAR_COLORS.length],
+      emoji: AVATAR_EMOJIS[existingCount % AVATAR_EMOJIS.length],
+    };
+  }
+
+  private touch(room: RoomRecord): void {
+    room.lastActivityAt = Date.now();
+  }
+
+  private clearBotTimers(room: RoomRecord): void {
+    for (const h of room.botTimers) {
+      clearTimeout(h);
+    }
+    room.botTimers = [];
+  }
+
+  private clearTimer(room: RoomRecord): void {
+    if (room.timerHandle) {
+      clearTimeout(room.timerHandle);
+      room.timerHandle = null;
+    }
+    room.phaseEndsAt = null;
+    this.clearBotTimers(room);
+  }
+
+  private scheduleTimer(room: RoomRecord, seconds: number, onExpire: () => void): void {
+    this.clearTimer(room);
+    if (seconds <= 0) return;
+    room.phaseEndsAt = Date.now() + seconds * 1000;
+    room.timerHandle = setTimeout(() => {
+      room.timerHandle = null;
+      room.phaseEndsAt = null;
+      onExpire();
+    }, seconds * 1000);
+    room.timerHandle.unref?.();
+  }
+
+  private emitUpdate(room: RoomRecord): void {
+    this.touch(room);
+    this.callbacks.onRoomUpdated(room);
+  }
+
+  createRoom(params: {
+    socketId: string;
+    playerName: string;
+    language?: PackLanguage;
+    avatarEmoji?: string;
+  }): { room: RoomRecord; player: ServerPlayer } {
+    const code = this.generateRoomCode();
+    const lang: PackLanguage = params.language ?? 'ar';
+    const defaultPacks =
+      lang === 'en' ? ['en-classic'] : lang === 'mixed' ? ['ar-classic', 'en-classic'] : ['ar-classic'];
+
+    const playerId = crypto.randomUUID();
+    const reconnectToken = crypto.randomBytes(16).toString('hex');
+    const avatar = this.pickAvatar(0);
+
+    const host: ServerPlayer = {
+      id: playerId,
+      name: params.playerName.trim().slice(0, 20) || 'Player 1',
+      avatarColor: avatar.color,
+      avatarEmoji: params.avatarEmoji || avatar.emoji,
+      isHost: true,
+      connected: true,
+      socketId: params.socketId,
+      reconnectToken,
+      stats: {
+        cluesSubmitted: 0,
+        cluesSurvived: 0,
+        cluesBashed: 0,
+        guessesAttempted: 0,
+        guessesCorrect: 0,
+      },
+    };
+
+    const room: RoomRecord = {
+      code,
+      phase: 'LOBBY',
+      settings: {
+        ...DEFAULT_ROOM_SETTINGS,
+        language: lang,
+        wordPackIds: defaultPacks,
+      },
+      players: [host],
+      score: 0,
+      streak: 0,
+      bestStreak: 0,
+      livesRemaining: DEFAULT_ROOM_SETTINGS.maxLives,
+      roundsRemaining: DEFAULT_ROOM_SETTINGS.totalRounds,
+      roundNumber: 0,
+      guesserCursor: 0,
+      phaseEndsAt: null,
+      currentRound: null,
+      history: [],
+      usedWordIds: new Set(),
+      customPacks: [],
+      timerHandle: null,
+      botTimers: [],
+      createdAt: Date.now(),
+      lastActivityAt: Date.now(),
+    };
+
+    this.rooms.set(code, room);
+    this.socketIndex.set(params.socketId, { roomCode: code, playerId });
+    this.emitUpdate(room);
+    return { room, player: host };
+  }
+
+  joinRoom(params: {
+    roomCode: string;
+    socketId: string;
+    playerName: string;
+    reconnectToken?: string;
+    avatarEmoji?: string;
+  }): { ok: true; room: RoomRecord; player: ServerPlayer } | { ok: false; errorCode: string } {
+    const code = params.roomCode.trim().toUpperCase();
+    const room = this.rooms.get(code);
+    if (!room) {
+      return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
+    }
+
+    // Check reconnect token first
+    if (params.reconnectToken) {
+      const existing = room.players.find((p) => p.reconnectToken === params.reconnectToken);
+      if (existing) {
+        if (existing.socketId) {
+          this.socketIndex.delete(existing.socketId);
+        }
+        existing.socketId = params.socketId;
+        existing.connected = true;
+        this.socketIndex.set(params.socketId, { roomCode: code, playerId: existing.id });
+        this.emitUpdate(room);
+        return { ok: true, room, player: existing };
+      }
+    }
+
+    if (room.players.length >= 12) {
+      return { ok: false, errorCode: 'ROOM_FULL' };
+    }
+
+    const cleanName = params.playerName.trim().slice(0, 20);
+    if (!cleanName) {
+      return { ok: false, errorCode: 'NAME_REQUIRED' };
+    }
+
+    // Prevent duplicate names by appending subtle suffix if taken
+    let finalName = cleanName;
+    let suffix = 2;
+    while (room.players.some((p) => p.name.toLowerCase() === finalName.toLowerCase())) {
+      finalName = `${cleanName} ${suffix++}`;
+    }
+
+    const avatar = this.pickAvatar(room.players.length);
+    const player: ServerPlayer = {
+      id: crypto.randomUUID(),
+      name: finalName,
+      avatarColor: avatar.color,
+      avatarEmoji: params.avatarEmoji || avatar.emoji,
+      isHost: room.players.every((p) => !p.connected),
+      connected: true,
+      socketId: params.socketId,
+      reconnectToken: crypto.randomBytes(16).toString('hex'),
+      stats: {
+        cluesSubmitted: 0,
+        cluesSurvived: 0,
+        cluesBashed: 0,
+        guessesAttempted: 0,
+        guessesCorrect: 0,
+      },
+    };
+
+    if (player.isHost) {
+      for (const p of room.players) p.isHost = false;
+    }
+
+    room.players.push(player);
+    this.socketIndex.set(params.socketId, { roomCode: code, playerId: player.id });
+    this.emitUpdate(room);
+    return { ok: true, room, player };
+  }
+
+  handleDisconnect(socketId: string): void {
+    const binding = this.socketIndex.get(socketId);
+    if (!binding) return;
+    this.socketIndex.delete(socketId);
+
+    const room = this.rooms.get(binding.roomCode);
+    if (!room) return;
+
+    const player = room.players.find((p) => p.id === binding.playerId);
+    if (!player) return;
+
+    player.connected = false;
+    player.socketId = null;
+
+    // Host migration if host left (only transfer host to connected human players)
+    if (player.isHost) {
+      const nextHost = room.players.find((p) => !p.isBot && p.connected && p.id !== player.id);
+      if (nextHost) {
+        player.isHost = false;
+        nextHost.isHost = true;
+      }
+    }
+
+    // If all remaining connected clue-givers have already submitted, advance phase cleanly
+    if (room.phase === 'CLUE_SUBMISSION') {
+      this.checkAutoAdvanceFromClueSubmission(room);
+    } else if (room.phase === 'BASH_REVIEW') {
+      this.checkAutoAdvanceFromReview(room);
+    }
+
+    this.emitUpdate(room);
+  }
+
+  kickPlayer(roomCode: string, requesterId: string, targetPlayerId: string): { ok: boolean; errorCode?: string } {
+    const room = this.getRoom(roomCode);
+    if (!room) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
+    const requester = room.players.find((p) => p.id === requesterId);
+    if (!requester?.isHost) return { ok: false, errorCode: 'HOST_ONLY' };
+    if (requesterId === targetPlayerId) return { ok: false, errorCode: 'CANNOT_KICK_SELF' };
+
+    const idx = room.players.findIndex((p) => p.id === targetPlayerId);
+    if (idx === -1) return { ok: false, errorCode: 'PLAYER_NOT_FOUND' };
+
+    const [removed] = room.players.splice(idx, 1);
+    if (removed.socketId) {
+      this.socketIndex.delete(removed.socketId);
+    }
+
+    if (room.currentRound && room.currentRound.guesserId === targetPlayerId && room.phase !== 'LOBBY') {
+      this.finishRound(room, 'PASSED');
+    } else {
+      this.emitUpdate(room);
+    }
+    return { ok: true };
+  }
+
+  addBot(roomCode: string, requesterId: string): { ok: boolean; errorCode?: string; botId?: string } {
+    const room = this.getRoom(roomCode);
+    if (!room) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
+    const requester = room.players.find((p) => p.id === requesterId);
+    if (!requester?.isHost) return { ok: false, errorCode: 'HOST_ONLY' };
+    if (room.phase !== 'LOBBY') return { ok: false, errorCode: 'NOT_IN_LOBBY' };
+    if (room.players.length >= 12) return { ok: false, errorCode: 'ROOM_FULL' };
+
+    const existingBots = room.players.filter((p) => p.isBot).length;
+    const profile = BOT_PROFILES[existingBots % BOT_PROFILES.length];
+    const baseName = room.settings.language === 'en' ? profile.nameEn : profile.nameAr;
+
+    let finalName = baseName;
+    let suffix = 2;
+    while (room.players.some((p) => p.name.toLowerCase() === finalName.toLowerCase())) {
+      finalName = `${baseName} ${suffix++}`;
+    }
+
+    const bot: ServerPlayer = {
+      id: `bot-${crypto.randomUUID()}`,
+      name: finalName,
+      avatarColor: profile.color,
+      avatarEmoji: profile.emoji,
+      isHost: false,
+      isBot: true,
+      botPersonality: profile.personality,
+      connected: true,
+      socketId: null,
+      reconnectToken: '',
+      stats: {
+        cluesSubmitted: 0,
+        cluesSurvived: 0,
+        cluesBashed: 0,
+        guessesAttempted: 0,
+        guessesCorrect: 0,
+      },
+    };
+
+    room.players.push(bot);
+    this.emitUpdate(room);
+    return { ok: true, botId: bot.id };
+  }
+
+  updateSettings(
+    roomCode: string,
+    requesterId: string,
+    patch: Partial<RoomSettings>
+  ): { ok: boolean; errorCode?: string } {
+    const room = this.getRoom(roomCode);
+    if (!room) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
+    const requester = room.players.find((p) => p.id === requesterId);
+    if (!requester?.isHost) return { ok: false, errorCode: 'HOST_ONLY' };
+    if (room.phase !== 'LOBBY') return { ok: false, errorCode: 'NOT_IN_LOBBY' };
+
+    const merged: RoomSettings = {
+      ...room.settings,
+      ...patch,
+    };
+
+    // Clamp sane values
+    merged.totalRounds = Math.min(30, Math.max(3, Math.floor(merged.totalRounds || 10)));
+    merged.maxLives = Math.min(10, Math.max(1, Math.floor(merged.maxLives || 3)));
+    merged.clueTimeSec = Math.min(180, Math.max(0, Math.floor(merged.clueTimeSec ?? 45)));
+    merged.reviewTimeSec = Math.min(90, Math.max(0, Math.floor(merged.reviewTimeSec ?? 25)));
+    merged.guessTimeSec = Math.min(180, Math.max(0, Math.floor(merged.guessTimeSec ?? 60)));
+
+    // Apply blitz defaults when switching to blitz mode
+    if (patch.mode === 'blitz' && room.settings.mode !== 'blitz') {
+      merged.clueTimeSec = 20;
+      merged.reviewTimeSec = 15;
+      merged.guessTimeSec = 20;
+    }
+
+    // Auto-select sensible packs when language changes and wordPackIds wasn't explicitly set
+    if (patch.language && patch.language !== room.settings.language && !patch.wordPackIds) {
+      merged.wordPackIds =
+        patch.language === 'en'
+          ? ['en-classic']
+          : patch.language === 'mixed'
+          ? ['ar-classic', 'en-classic']
+          : ['ar-classic'];
+    }
+
+    room.settings = merged;
+    room.roundsRemaining = merged.totalRounds;
+    room.livesRemaining = merged.maxLives;
+    this.emitUpdate(room);
+    return { ok: true };
+  }
+
+  addCustomPack(
+    roomCode: string,
+    requesterId: string,
+    params: { name: string; lang: 'ar' | 'en'; words: string[] }
+  ): { ok: boolean; errorCode?: string; packId?: string } {
+    const room = this.getRoom(roomCode);
+    if (!room) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
+    const requester = room.players.find((p) => p.id === requesterId);
+    if (!requester?.isHost) return { ok: false, errorCode: 'HOST_ONLY' };
+
+    const cleanedWords = Array.from(
+      new Set(
+        params.words
+          .map((w) => w.trim())
+          .filter((w) => w.length >= 2 && w.length <= 32)
+      )
+    ).slice(0, 200);
+
+    if (cleanedWords.length < 3) {
+      return { ok: false, errorCode: 'NEED_AT_LEAST_3_WORDS' };
+    }
+
+    const packId = `custom-${crypto.randomBytes(3).toString('hex')}`;
+    const packName = params.name.trim().slice(0, 30) || 'Custom Pack';
+    const def: WordPackDefinition = {
+      id: packId,
+      nameAr: packName,
+      nameEn: packName,
+      descriptionAr: `حزمة مخصصة (${cleanedWords.length} كلمة)`,
+      descriptionEn: `Custom pack (${cleanedWords.length} words)`,
+      lang: params.lang,
+      words: cleanedWords.map((word, idx) => ({
+        id: `${packId}-${idx + 1}`,
+        word,
+        lang: params.lang,
+        category: params.lang === 'ar' ? 'مخصص' : 'Custom',
+        difficulty: 'medium',
+      })),
+    };
+
+    room.customPacks.push(def);
+    room.settings.wordPackIds = Array.from(new Set([...room.settings.wordPackIds, packId]));
+    this.emitUpdate(room);
+    return { ok: true, packId };
+  }
+
+  startGame(roomCode: string, requesterId: string): { ok: boolean; errorCode?: string } {
+    const room = this.getRoom(roomCode);
+    if (!room) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
+    const requester = room.players.find((p) => p.id === requesterId);
+    if (!requester?.isHost) return { ok: false, errorCode: 'HOST_ONLY' };
+
+    const activePlayers = room.players.filter((p) => p.connected);
+    if (activePlayers.length < 3) {
+      return { ok: false, errorCode: 'MIN_3_PLAYERS' };
+    }
+
+    // Reset match state
+    room.score = 0;
+    room.streak = 0;
+    room.bestStreak = 0;
+    room.roundNumber = 0;
+    room.guesserCursor = 0;
+    room.roundsRemaining = room.settings.totalRounds;
+    room.livesRemaining = room.settings.maxLives;
+    room.history = [];
+    for (const p of room.players) {
+      p.stats = {
+        cluesSubmitted: 0,
+        cluesSurvived: 0,
+        cluesBashed: 0,
+        guessesAttempted: 0,
+        guessesCorrect: 0,
+      };
+    }
+
+    this.startNextRound(room);
+    return { ok: true };
+  }
+
+  private drawSecretWord(room: RoomRecord): WordEntry {
+    const pool = buildWordPool(
+      room.settings.wordPackIds,
+      room.settings.language,
+      room.customPacks
+    );
+    let candidates = pool.filter((w) => !room.usedWordIds.has(w.id));
+    if (candidates.length === 0) {
+      room.usedWordIds.clear();
+      candidates = pool;
+    }
+    const picked = candidates[Math.floor(Math.random() * candidates.length)];
+    room.usedWordIds.add(picked.id);
+    return picked;
+  }
+
+  private getActiveClueGivers(room: RoomRecord): ServerPlayer[] {
+    if (!room.currentRound) return [];
+    return room.players.filter(
+      (p) => p.connected && p.id !== room.currentRound!.guesserId
+    );
+  }
+
+  private startNextRound(room: RoomRecord): void {
+    this.clearTimer(room);
+    const activePlayers = room.players.filter((p) => p.connected);
+    if (activePlayers.length < 2) {
+      room.phase = 'LOBBY';
+      room.currentRound = null;
+      this.emitUpdate(room);
+      return;
+    }
+
+    const guesser = activePlayers[room.guesserCursor % activePlayers.length];
+    room.guesserCursor += 1;
+    room.roundNumber += 1;
+
+    const secretWord = this.drawSecretWord(room);
+    const clueGiversCount = activePlayers.length - 1;
+    const cluesPerGiver =
+      clueGiversCount === 2 && room.settings.allowTwoCluesForThreePlayers ? 2 : 1;
+
+    room.currentRound = {
+      roundNumber: room.roundNumber,
+      guesserId: guesser.id,
+      secretWord,
+      cluesPerGiver,
+      clues: [],
+      reviewReadyIds: [],
+      overrideAcceptedBy: [],
+      pointsAwarded: 0,
+      penaltyRoundsLost: 0,
+      reclueUsed: false,
+    };
+
+    room.phase = 'CLUE_SUBMISSION';
+    this.scheduleTimer(room, room.settings.clueTimeSec, () => {
+      if (room.phase === 'CLUE_SUBMISSION') {
+        this.transitionToReview(room);
+      }
+    });
+    this.emitUpdate(room);
+    this.scheduleBotActions(room);
+  }
+
+  submitClue(
+    roomCode: string,
+    playerId: string,
+    rawText: string,
+    slotIndex = 0
+  ): { ok: boolean; errorCode?: string } {
+    const room = this.getRoom(roomCode);
+    if (!room || !room.currentRound) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
+    if (room.phase !== 'CLUE_SUBMISSION') return { ok: false, errorCode: 'WRONG_PHASE' };
+
+    const round = room.currentRound;
+    if (playerId === round.guesserId) return { ok: false, errorCode: 'GUESSER_CANNOT_CLUE' };
+    if (slotIndex < 0 || slotIndex >= round.cluesPerGiver) {
+      return { ok: false, errorCode: 'INVALID_SLOT' };
+    }
+
+    const ownOtherKeys = round.clues
+      .filter((c) => c.playerId === playerId && c.slotIndex !== slotIndex)
+      .map((c) => c.normalizedKey);
+
+    const validation = validateSingleClue(rawText, round.secretWord, ownOtherKeys);
+    if (!validation.ok) {
+      return { ok: false, errorCode: validation.errorCode };
+    }
+
+    const existingIdx = round.clues.findIndex(
+      (c) => c.playerId === playerId && c.slotIndex === slotIndex
+    );
+
+    const entry: ClueEntry = {
+      id: existingIdx >= 0 ? round.clues[existingIdx].id : crypto.randomUUID(),
+      playerId,
+      slotIndex,
+      rawText: validation.cleanedText,
+      normalizedKey: validation.normalizedKey,
+      status: 'VALID',
+      warnings: [],
+      flagVotes: {},
+    };
+
+    if (existingIdx >= 0) {
+      round.clues[existingIdx] = entry;
+    } else {
+      round.clues.push(entry);
+    }
+
+    if (!this.checkAutoAdvanceFromClueSubmission(room)) {
+      this.emitUpdate(room);
+    }
+    return { ok: true };
+  }
+
+  private checkAutoAdvanceFromClueSubmission(room: RoomRecord): boolean {
+    if (!room.currentRound || room.phase !== 'CLUE_SUBMISSION') return false;
+    const round = room.currentRound;
+    const givers = this.getActiveClueGivers(room);
+    if (givers.length === 0) return false;
+
+    const allDone = givers.every((giver) => {
+      const count = round.clues.filter((c) => c.playerId === giver.id).length;
+      return count >= round.cluesPerGiver;
+    });
+
+    if (allDone) {
+      this.transitionToReview(room);
+      return true;
+    }
+    return false;
+  }
+
+  private transitionToReview(room: RoomRecord): void {
+    if (!room.currentRound) return;
+    this.clearTimer(room);
+    const round = room.currentRound;
+    const activeGivers = this.getActiveClueGivers(room).length;
+
+    round.clues = evaluateClues(round.clues, round.secretWord, Math.max(1, activeGivers));
+    round.reviewReadyIds = [];
+
+    // If nobody submitted any clue at all, jump straight to guessing
+    if (round.clues.length === 0) {
+      this.transitionToGuessing(room);
+      return;
+    }
+
+    room.phase = 'BASH_REVIEW';
+    this.scheduleTimer(room, room.settings.reviewTimeSec, () => {
+      if (room.phase === 'BASH_REVIEW') {
+        this.transitionToGuessing(room);
+      }
+    });
+    this.emitUpdate(room);
+    this.scheduleBotActions(room);
+  }
+
+  toggleClueFlag(
+    roomCode: string,
+    playerId: string,
+    clueId: string,
+    reason: FlagReason
+  ): { ok: boolean; errorCode?: string } {
+    const room = this.getRoom(roomCode);
+    if (!room || !room.currentRound) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
+    if (room.phase !== 'BASH_REVIEW') return { ok: false, errorCode: 'WRONG_PHASE' };
+    if (playerId === room.currentRound.guesserId) {
+      return { ok: false, errorCode: 'GUESSER_FORBIDDEN' };
+    }
+
+    const round = room.currentRound;
+    const clue = round.clues.find((c) => c.id === clueId);
+    if (!clue) return { ok: false, errorCode: 'CLUE_NOT_FOUND' };
+    if (clue.status === 'AUTO_BASHED') return { ok: true }; // Already auto-bashed
+
+    if (clue.flagVotes[playerId] === reason) {
+      delete clue.flagVotes[playerId];
+    } else {
+      clue.flagVotes[playerId] = reason;
+    }
+
+    const activeGivers = this.getActiveClueGivers(room).length;
+    round.clues = evaluateClues(round.clues, round.secretWord, Math.max(1, activeGivers));
+    this.emitUpdate(room);
+    return { ok: true };
+  }
+
+  markReviewReady(roomCode: string, playerId: string): { ok: boolean; errorCode?: string } {
+    const room = this.getRoom(roomCode);
+    if (!room || !room.currentRound) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
+    if (room.phase !== 'BASH_REVIEW') return { ok: false, errorCode: 'WRONG_PHASE' };
+    if (playerId === room.currentRound.guesserId) {
+      return { ok: false, errorCode: 'GUESSER_FORBIDDEN' };
+    }
+
+    const round = room.currentRound;
+    if (round.reviewReadyIds.includes(playerId)) {
+      round.reviewReadyIds = round.reviewReadyIds.filter((id) => id !== playerId);
+    } else {
+      round.reviewReadyIds.push(playerId);
+    }
+
+    if (!this.checkAutoAdvanceFromReview(room)) {
+      this.emitUpdate(room);
+    }
+    return { ok: true };
+  }
+
+  private checkAutoAdvanceFromReview(room: RoomRecord): boolean {
+    if (!room.currentRound || room.phase !== 'BASH_REVIEW') return false;
+    const round = room.currentRound;
+    const givers = this.getActiveClueGivers(room);
+    if (givers.length === 0) return false;
+
+    const allReady = givers.every((g) => round.reviewReadyIds.includes(g.id));
+    if (allReady) {
+      this.transitionToGuessing(room);
+      return true;
+    }
+    return false;
+  }
+
+  private transitionToGuessing(room: RoomRecord): void {
+    if (!room.currentRound) return;
+    this.clearTimer(room);
+    const round = room.currentRound;
+    const activeGivers = this.getActiveClueGivers(room).length;
+    round.clues = evaluateClues(round.clues, round.secretWord, Math.max(1, activeGivers));
+
+    const validCount = round.clues.filter((c) => c.status === 'VALID').length;
+
+    // Optional re-clue behavior if all clues crashed
+    if (
+      validCount === 0 &&
+      round.clues.length > 0 &&
+      room.settings.allBashedBehavior === 'reclue' &&
+      !round.reclueUsed
+    ) {
+      round.reclueUsed = true;
+      round.clues = [];
+      round.reviewReadyIds = [];
+      room.phase = 'CLUE_SUBMISSION';
+      this.scheduleTimer(room, Math.min(25, room.settings.clueTimeSec || 25), () => {
+        if (room.phase === 'CLUE_SUBMISSION') {
+          this.transitionToReview(room);
+        }
+      });
+      this.callbacks.onToast(room, {
+        type: 'warning',
+        code: 'ALL_BASHED_RECLUE',
+        messageAr: 'اصطدمت جميع التلميحات! فرصة سريعة لكتابة تلميحات جديدة 💥',
+        messageEn: 'Every clue bashed! Quick second chance to write fresh clues 💥',
+      });
+      this.emitUpdate(room);
+      this.scheduleBotActions(room);
+      return;
+    }
+
+    room.phase = 'GUESSING';
+    this.scheduleTimer(room, room.settings.guessTimeSec, () => {
+      if (room.phase === 'GUESSING') {
+        this.finishRound(room, 'TIMEOUT');
+      }
+    });
+    this.emitUpdate(room);
+    this.scheduleBotActions(room);
+  }
+
+  submitGuess(
+    roomCode: string,
+    playerId: string,
+    guessText: string
+  ): { ok: boolean; errorCode?: string } {
+    const room = this.getRoom(roomCode);
+    if (!room || !room.currentRound) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
+    if (room.phase !== 'GUESSING') return { ok: false, errorCode: 'WRONG_PHASE' };
+    if (playerId !== room.currentRound.guesserId) {
+      return { ok: false, errorCode: 'ONLY_GUESSER' };
+    }
+
+    const cleaned = guessText.trim();
+    if (!cleaned) return { ok: false, errorCode: 'EMPTY_GUESS' };
+
+    const matched = isGuessExactMatch(cleaned, room.currentRound.secretWord);
+    this.finishRound(room, matched ? 'CORRECT' : 'WRONG', cleaned);
+    return { ok: true };
+  }
+
+  passGuess(roomCode: string, playerId: string): { ok: boolean; errorCode?: string } {
+    const room = this.getRoom(roomCode);
+    if (!room || !room.currentRound) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
+    if (room.phase !== 'GUESSING') return { ok: false, errorCode: 'WRONG_PHASE' };
+    if (playerId !== room.currentRound.guesserId) {
+      return { ok: false, errorCode: 'ONLY_GUESSER' };
+    }
+
+    this.finishRound(room, 'PASSED');
+    return { ok: true };
+  }
+
+  overrideAcceptGuess(
+    roomCode: string,
+    playerId: string
+  ): { ok: boolean; errorCode?: string } {
+    const room = this.getRoom(roomCode);
+    if (!room || !room.currentRound) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
+    if (room.phase !== 'ROUND_RESULT') return { ok: false, errorCode: 'WRONG_PHASE' };
+
+    const round = room.currentRound;
+    if (playerId === round.guesserId) return { ok: false, errorCode: 'GUESSER_FORBIDDEN' };
+    if (round.outcome !== 'WRONG') return { ok: false, errorCode: 'NOT_OVERRIDABLE' };
+
+    if (!round.overrideAcceptedBy.includes(playerId)) {
+      round.overrideAcceptedBy.push(playerId);
+    }
+
+    const activeGivers = Math.max(1, this.getActiveClueGivers(room).length);
+    const threshold = Math.ceil(activeGivers / 2);
+
+    if (round.overrideAcceptedBy.length >= threshold) {
+      // Flip outcome to CORRECT and revert penalties!
+      round.outcome = 'CORRECT';
+      round.pointsAwarded = 1;
+      room.score += 1;
+      room.streak += 1;
+      room.bestStreak = Math.max(room.bestStreak, room.streak);
+
+      if (room.settings.mode === 'endless') {
+        room.livesRemaining = Math.min(room.settings.maxLives, room.livesRemaining + 1);
+      } else if (round.penaltyRoundsLost > 0) {
+        room.roundsRemaining += round.penaltyRoundsLost;
+        round.penaltyRoundsLost = 0;
+      }
+
+      const guesser = room.players.find((p) => p.id === round.guesserId);
+      if (guesser) {
+        guesser.stats.guessesCorrect += 1;
+      }
+
+      const lastHist = room.history[room.history.length - 1];
+      if (lastHist && lastHist.roundNumber === round.roundNumber) {
+        lastHist.outcome = 'CORRECT';
+      }
+
+      this.callbacks.onToast(room, {
+        type: 'success',
+        code: 'OVERRIDE_ACCEPTED',
+        messageAr: 'وافق الفريق على قبول التخمين! +1 نقطة 🎉',
+        messageEn: 'Team accepted the close guess! +1 point 🎉',
+      });
+    }
+
+    this.emitUpdate(room);
+    return { ok: true };
+  }
+
+  private finishRound(room: RoomRecord, outcome: RoundOutcome, guessText?: string): void {
+    if (!room.currentRound) return;
+    this.clearTimer(room);
+
+    const round = room.currentRound;
+    round.outcome = outcome;
+    round.guessText = guessText;
+
+    // Update clue-giver stats
+    for (const c of round.clues) {
+      const giver = room.players.find((p) => p.id === c.playerId);
+      if (!giver) continue;
+      giver.stats.cluesSubmitted += 1;
+      if (c.status === 'VALID') {
+        giver.stats.cluesSurvived += 1;
+      } else if (c.status === 'AUTO_BASHED' || c.status === 'MANUAL_BASHED') {
+        giver.stats.cluesBashed += 1;
+      }
+    }
+
+    const guesser = room.players.find((p) => p.id === round.guesserId);
+    if (guesser && (outcome === 'CORRECT' || outcome === 'WRONG')) {
+      guesser.stats.guessesAttempted += 1;
+      if (outcome === 'CORRECT') {
+        guesser.stats.guessesCorrect += 1;
+      }
+    }
+
+    const validCluesCount = round.clues.filter((c) => c.status === 'VALID').length;
+    const bashedCluesCount = round.clues.filter(
+      (c) => c.status === 'AUTO_BASHED' || c.status === 'MANUAL_BASHED'
+    ).length;
+
+    if (outcome === 'CORRECT') {
+      round.pointsAwarded = 1;
+      room.score += 1;
+      room.streak += 1;
+      room.bestStreak = Math.max(room.bestStreak, room.streak);
+      if (room.settings.mode !== 'endless') {
+        room.roundsRemaining = Math.max(0, room.roundsRemaining - 1);
+      }
+    } else if (outcome === 'PASSED') {
+      round.pointsAwarded = 0;
+      const isFreePassAllBashed =
+        validCluesCount === 0 && room.settings.allBashedBehavior === 'free_pass';
+      if (!isFreePassAllBashed) {
+        room.streak = 0;
+        if (room.settings.mode !== 'endless') {
+          room.roundsRemaining = Math.max(0, room.roundsRemaining - 1);
+        }
+      }
+    } else {
+      // WRONG or TIMEOUT
+      round.pointsAwarded = 0;
+      room.streak = 0;
+      if (room.settings.mode === 'endless') {
+        room.livesRemaining = Math.max(0, room.livesRemaining - 1);
+      } else {
+        const extraPenalty = room.settings.wrongGuessPenalty ? 1 : 0;
+        const consumed = Math.min(room.roundsRemaining, 1 + extraPenalty);
+        round.penaltyRoundsLost = Math.max(0, consumed - 1);
+        room.roundsRemaining = Math.max(0, room.roundsRemaining - consumed);
+      }
+    }
+
+    room.history.push({
+      roundNumber: round.roundNumber,
+      guesserId: round.guesserId,
+      secretWord: round.secretWord.word,
+      secretLang: round.secretWord.lang,
+      guessText,
+      outcome,
+      validCluesCount,
+      bashedCluesCount,
+      clues: round.clues.map((c) => ({
+        playerId: c.playerId,
+        rawText: c.rawText,
+        status: c.status,
+        bashGroupId: c.bashGroupId,
+      })),
+    });
+
+    room.phase = 'ROUND_RESULT';
+    this.emitUpdate(room);
+  }
+
+  nextRound(roomCode: string, requesterId: string): { ok: boolean; errorCode?: string } {
+    const room = this.getRoom(roomCode);
+    if (!room || !room.currentRound) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
+    if (room.phase !== 'ROUND_RESULT') return { ok: false, errorCode: 'WRONG_PHASE' };
+
+    const requester = room.players.find((p) => p.id === requesterId);
+    if (!requester?.isHost && requesterId !== room.currentRound.guesserId) {
+      return { ok: false, errorCode: 'HOST_OR_GUESSER_ONLY' };
+    }
+
+    const isGameOver =
+      room.settings.mode === 'endless'
+        ? room.livesRemaining <= 0
+        : room.roundsRemaining <= 0;
+
+    if (isGameOver) {
+      room.phase = 'GAME_OVER';
+      this.emitUpdate(room);
+      return { ok: true };
+    }
+
+    this.startNextRound(room);
+    return { ok: true };
+  }
+
+  returnToLobby(roomCode: string, requesterId: string): { ok: boolean; errorCode?: string } {
+    const room = this.getRoom(roomCode);
+    if (!room) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
+    const requester = room.players.find((p) => p.id === requesterId);
+    if (!requester?.isHost) return { ok: false, errorCode: 'HOST_ONLY' };
+
+    this.clearTimer(room);
+    room.phase = 'LOBBY';
+    room.currentRound = null;
+    room.roundsRemaining = room.settings.totalRounds;
+    room.livesRemaining = room.settings.maxLives;
+    this.emitUpdate(room);
+    return { ok: true };
+  }
+
+  private scheduleBotActions(room: RoomRecord): void {
+    this.clearBotTimers(room);
+    if (!room.currentRound) return;
+    const round = room.currentRound;
+    const roundNum = round.roundNumber;
+    const phaseAtSchedule = room.phase;
+
+    const scale = (ms: number) => Math.max(10, Math.round(ms * this.botDelayScale));
+
+    if (phaseAtSchedule === 'CLUE_SUBMISSION') {
+      const botGivers = this.getActiveClueGivers(room).filter((p) => p.isBot);
+      for (const bot of botGivers) {
+        for (let slot = 0; slot < round.cluesPerGiver; slot++) {
+          const delay = scale(1000 + Math.random() * 2200 + slot * 900);
+          const handle = setTimeout(() => {
+            if (
+              room.phase !== 'CLUE_SUBMISSION' ||
+              !room.currentRound ||
+              room.currentRound.roundNumber !== roundNum
+            ) {
+              return;
+            }
+            const ownKeys = room.currentRound.clues
+              .filter((c) => c.playerId === bot.id)
+              .map((c) => c.normalizedKey);
+            const clueText = pickBotClue(
+              room.currentRound.secretWord,
+              bot.botPersonality ?? 'balanced',
+              ownKeys
+            );
+            this.submitClue(room.code, bot.id, clueText, slot);
+          }, delay);
+          handle.unref?.();
+          room.botTimers.push(handle);
+        }
+      }
+      return;
+    }
+
+    if (phaseAtSchedule === 'BASH_REVIEW') {
+      const botGivers = this.getActiveClueGivers(room).filter((p) => p.isBot);
+      const anyHumanGiver = this.getActiveClueGivers(room).some((p) => !p.isBot);
+      // If all clue-givers are bots (human is the guesser), give a crisp 2.2s beat so human sees BASH review briefly
+      const baseMs = anyHumanGiver ? 1400 : 2000;
+      for (const bot of botGivers) {
+        const delay = scale(baseMs + Math.random() * 1200);
+        const handle = setTimeout(() => {
+          if (
+            room.phase !== 'BASH_REVIEW' ||
+            !room.currentRound ||
+            room.currentRound.roundNumber !== roundNum
+          ) {
+            return;
+          }
+          if (!room.currentRound.reviewReadyIds.includes(bot.id)) {
+            this.markReviewReady(room.code, bot.id);
+          }
+        }, delay);
+        handle.unref?.();
+        room.botTimers.push(handle);
+      }
+      return;
+    }
+
+    if (phaseAtSchedule === 'GUESSING') {
+      const guesser = room.players.find((p) => p.id === round.guesserId);
+      if (!guesser?.isBot) return;
+
+      const delay = scale(2400 + Math.random() * 1600);
+      const handle = setTimeout(() => {
+        if (
+          room.phase !== 'GUESSING' ||
+          !room.currentRound ||
+          room.currentRound.roundNumber !== roundNum
+        ) {
+          return;
+        }
+        const surviving = room.currentRound.clues.filter((c) => c.status === 'VALID');
+        const pool = buildWordPool(
+          room.settings.wordPackIds,
+          room.settings.language,
+          room.customPacks
+        );
+        const decision = decideBotGuess(room.currentRound.secretWord, surviving, pool);
+        if (decision.action === 'PASS') {
+          this.passGuess(room.code, guesser.id);
+        } else {
+          this.submitGuess(room.code, guesser.id, decision.text);
+        }
+      }, delay);
+      handle.unref?.();
+      room.botTimers.push(handle);
+    }
+  }
+
+  private cleanupIdleRooms(): void {
+    const now = Date.now();
+    for (const [code, room] of this.rooms.entries()) {
+      const anyHumanConnected = room.players.some((p) => !p.isBot && p.connected);
+      if (!anyHumanConnected && now - room.lastActivityAt > 5 * 60 * 1000) {
+        this.clearTimer(room);
+        this.rooms.delete(code);
+      } else if (now - room.lastActivityAt > ROOM_TTL_MS) {
+        this.clearTimer(room);
+        this.rooms.delete(code);
+      }
+    }
+  }
+}

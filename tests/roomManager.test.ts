@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest';
+import { RoomManager } from '../server/src/roomManager.js';
+import { projectRoomState } from '../server/src/projector.js';
+
+function createTestManager() {
+  const manager = new RoomManager(
+    {
+      onRoomUpdated: () => {},
+      onToast: () => {},
+    },
+    false
+  );
+  return manager;
+}
+
+describe('RoomManager State Machine & Anti-Cheat Projector', () => {
+  it('never leaks secretWord or bashed clues to the guesser before ROUND_RESULT', () => {
+    const mgr = createTestManager();
+    const { room, player: p1 } = mgr.createRoom({
+      socketId: 's1',
+      playerName: 'Ali',
+      language: 'en',
+    });
+    const j2 = mgr.joinRoom({ roomCode: room.code, socketId: 's2', playerName: 'Sara' });
+    const j3 = mgr.joinRoom({ roomCode: room.code, socketId: 's3', playerName: 'Omar' });
+    if (!j2.ok || !j3.ok) throw new Error('join failed');
+    const p2 = j2.player;
+    const p3 = j3.player;
+
+    // Disable 2-clues mode for cleaner 1-clue test
+    mgr.updateSettings(room.code, p1.id, { allowTwoCluesForThreePlayers: false });
+    const startRes = mgr.startGame(room.code, p1.id);
+    expect(startRes.ok).toBe(true);
+    expect(room.phase).toBe('CLUE_SUBMISSION');
+
+    // p1 is first guesser
+    const guesserId = room.currentRound!.guesserId;
+    expect(guesserId).toBe(p1.id);
+
+    // During CLUE_SUBMISSION: guesser sees NO secretWord and NO clues
+    const guesserViewSub = projectRoomState(room, guesserId);
+    expect(guesserViewSub.currentRound?.secretWord).toBeNull();
+    expect(guesserViewSub.currentRound?.clues).toHaveLength(0);
+
+    // Clue-givers DO see secretWord, and only see their own clue during submission
+    const p2ViewSub = projectRoomState(room, p2.id);
+    expect(p2ViewSub.currentRound?.secretWord).not.toBeNull();
+
+    // Force known secret word for deterministic clue testing
+    room.currentRound!.secretWord = {
+      id: 'test-1',
+      word: 'Volcano',
+      lang: 'en',
+      category: 'Nature',
+      difficulty: 'easy',
+      forbidden: ['بركان'],
+    };
+
+    // p2 submits "Lava" — p3 shouldn't see p2's clue yet
+    expect(mgr.submitClue(room.code, p2.id, 'Lava').ok).toBe(true);
+    const p3MidView = projectRoomState(room, p3.id);
+    expect(p3MidView.currentRound?.clues).toHaveLength(0);
+
+    // p3 ALSO submits "lava" -> triggers auto-advance to BASH_REVIEW and AUTO_BASHED!
+    expect(mgr.submitClue(room.code, p3.id, 'lava').ok).toBe(true);
+    expect(room.phase).toBe('BASH_REVIEW');
+
+    // Guesser STILL sees no secretWord and no clue text in BASH_REVIEW
+    const guesserReview = projectRoomState(room, guesserId);
+    expect(guesserReview.currentRound?.secretWord).toBeNull();
+    expect(guesserReview.currentRound?.clues).toHaveLength(0);
+    expect(guesserReview.currentRound?.bashedCount).toBe(2);
+
+    // Clue-givers both mark ready -> transitions to GUESSING
+    mgr.markReviewReady(room.code, p2.id);
+    mgr.markReviewReady(room.code, p3.id);
+    expect(room.phase).toBe('GUESSING');
+
+    // In GUESSING, both clues were bashed so guesser sees 0 clue texts (no bashed text leaked!)
+    const guesserGuessView = projectRoomState(room, guesserId);
+    expect(guesserGuessView.currentRound?.secretWord).toBeNull();
+    expect(guesserGuessView.currentRound?.clues).toHaveLength(0);
+
+    // Guesser guesses correctly anyway -> ROUND_RESULT reveals secretWord & bashed clues!
+    expect(mgr.submitGuess(room.code, guesserId, 'volcano').ok).toBe(true);
+    expect(room.phase).toBe('ROUND_RESULT');
+    expect(room.score).toBe(1);
+
+    const guesserReveal = projectRoomState(room, guesserId);
+    expect(guesserReveal.currentRound?.secretWord?.word).toBe('Volcano');
+    expect(guesserReveal.currentRound?.clues).toHaveLength(2);
+    expect(guesserReveal.currentRound?.clues[0].rawText).toBe('Lava');
+
+    mgr.destroy();
+  });
+
+  it('supports 3-player duo-clues mode and close-guess team override', () => {
+    const mgr = createTestManager();
+    const { room, player: p1 } = mgr.createRoom({ socketId: 's1', playerName: 'A', language: 'ar' });
+    const j2 = mgr.joinRoom({ roomCode: room.code, socketId: 's2', playerName: 'B' });
+    const j3 = mgr.joinRoom({ roomCode: room.code, socketId: 's3', playerName: 'C' });
+    if (!j2.ok || !j3.ok) throw new Error('join failed');
+
+    mgr.updateSettings(room.code, p1.id, { totalRounds: 3, allowTwoCluesForThreePlayers: true });
+    mgr.startGame(room.code, p1.id);
+
+    expect(room.currentRound!.cluesPerGiver).toBe(2);
+    room.currentRound!.secretWord = {
+      id: 'ar-test',
+      word: 'بطريق',
+      lang: 'ar',
+      category: 'حيوانات',
+      difficulty: 'easy',
+      forbidden: ['penguin'],
+    };
+
+    // Each clue giver submits 2 slots; "ثلج" and "الثلج" will bash!
+    expect(mgr.submitClue(room.code, j2.player.id, 'ثلج', 0).ok).toBe(true);
+    expect(mgr.submitClue(room.code, j2.player.id, 'طائر', 1).ok).toBe(true);
+    expect(mgr.submitClue(room.code, j3.player.id, 'الثلج', 0).ok).toBe(true);
+    expect(mgr.submitClue(room.code, j3.player.id, 'بدلة', 1).ok).toBe(true);
+
+    expect(room.phase).toBe('BASH_REVIEW');
+    mgr.markReviewReady(room.code, j2.player.id);
+    mgr.markReviewReady(room.code, j3.player.id);
+    expect(room.phase).toBe('GUESSING');
+
+    // Guesser sees ONLY the 2 surviving clues ('طائر', 'بدلة'), NOT the bashed snow clues
+    const guesserView = projectRoomState(room, p1.id);
+    expect(guesserView.currentRound?.clues.map((c) => c.rawText)).toEqual(['طائر', 'بدلة']);
+
+    // Guesser makes a typo guess -> marked WRONG initially
+    mgr.submitGuess(room.code, p1.id, 'بطريغ');
+    expect(room.phase).toBe('ROUND_RESULT');
+    expect(room.currentRound?.outcome).toBe('WRONG');
+    expect(room.score).toBe(0);
+
+    // Clue-giver accepts close guess -> flips to CORRECT and awards +1 point!
+    mgr.overrideAcceptGuess(room.code, j2.player.id);
+    expect(room.currentRound?.outcome).toBe('CORRECT');
+    expect(room.score).toBe(1);
+
+    mgr.destroy();
+  });
+
+  it('plays full solo rounds seamlessly with bots as clue-givers and as guesser', async () => {
+    // Use tiny botDelayScale so bot timers fire fast in tests
+    const mgr = new RoomManager(
+      {
+        onRoomUpdated: () => {},
+        onToast: () => {},
+      },
+      false,
+      0.01
+    );
+
+    const { room, player: human } = mgr.createRoom({
+      socketId: 's-human',
+      playerName: 'Khalid',
+      language: 'ar',
+    });
+
+    // Add 3 bots
+    expect(mgr.addBot(room.code, human.id).ok).toBe(true);
+    expect(mgr.addBot(room.code, human.id).ok).toBe(true);
+    expect(mgr.addBot(room.code, human.id).ok).toBe(true);
+    expect(room.players).toHaveLength(4);
+    expect(room.players.filter((p) => p.isBot)).toHaveLength(3);
+
+    // Start game: Round 1 human is guesser, 3 bots submit clues -> auto-review -> auto-ready -> GUESSING!
+    expect(mgr.startGame(room.code, human.id).ok).toBe(true);
+    expect(room.currentRound?.guesserId).toBe(human.id);
+
+    // Wait briefly for bots to submit clues & mark review ready
+    await new Promise((r) => setTimeout(r, 250));
+    expect(room.phase).toBe('GUESSING');
+    expect(room.currentRound!.clues.length).toBe(3);
+
+    // Human guesses correctly -> ROUND_RESULT
+    expect(mgr.submitGuess(room.code, human.id, room.currentRound!.secretWord.word).ok).toBe(true);
+    expect(room.phase).toBe('ROUND_RESULT');
+    expect(room.score).toBe(1);
+
+    // Advance to Round 2: a Bot becomes the guesser!
+    expect(mgr.nextRound(room.code, human.id).ok).toBe(true);
+    const round2Guesser = room.players.find((p) => p.id === room.currentRound!.guesserId);
+    expect(round2Guesser?.isBot).toBe(true);
+
+    // Human submits a valid clue; the other 2 bots submit theirs -> BASH_REVIEW
+    expect(mgr.submitClue(room.code, human.id, 'تلميح').ok).toBe(true);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(room.phase).toBe('BASH_REVIEW');
+
+    // Human marks ready -> bots mark ready -> GUESSING -> Bot guesser automatically guesses/passes -> ROUND_RESULT!
+    mgr.markReviewReady(room.code, human.id);
+    await new Promise((r) => setTimeout(r, 250));
+    expect(room.phase).toBe('ROUND_RESULT');
+
+    mgr.destroy();
+  });
+});

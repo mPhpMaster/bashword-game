@@ -1,0 +1,292 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { io, Socket } from 'socket.io-client';
+import {
+  FlagReason,
+  PackLanguage,
+  ProjectedRoomState,
+  ReactionEvent,
+  RoomSettings,
+} from '@bashword/shared';
+import { sound } from '../lib/sound';
+
+export interface ToastNotice {
+  id: string;
+  type: 'info' | 'warning' | 'success';
+  code: string;
+  messageAr: string;
+  messageEn: string;
+}
+
+interface StoredSession {
+  roomCode: string;
+  playerName: string;
+  reconnectToken: string;
+}
+
+const SESSION_KEY = 'bashword_session_v1';
+
+function saveSession(session: StoredSession | null) {
+  try {
+    if (!session) sessionStorage.removeItem(SESSION_KEY);
+    else sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function loadSession(): StoredSession | null {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    return raw ? (JSON.parse(raw) as StoredSession) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function useBashwordSocket() {
+  const socketRef = useRef<Socket | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [room, setRoom] = useState<ProjectedRoomState | null>(null);
+  const [reactions, setReactions] = useState<ReactionEvent[]>([]);
+  const [toasts, setToasts] = useState<ToastNotice[]>([]);
+  const prevPhaseRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const socket = io({
+      autoConnect: true,
+      reconnection: true,
+      reconnectionAttempts: 15,
+      reconnectionDelay: 800,
+    });
+    socketRef.current = socket;
+
+    socket.on('connect', () => {
+      setConnected(true);
+      const saved = loadSession();
+      if (saved) {
+        socket.emit(
+          'room:join',
+          {
+            roomCode: saved.roomCode,
+            playerName: saved.playerName,
+            reconnectToken: saved.reconnectToken,
+          },
+          (res: { ok?: boolean }) => {
+            if (!res?.ok) {
+              saveSession(null);
+            }
+          }
+        );
+      }
+    });
+
+    socket.on('disconnect', () => {
+      setConnected(false);
+    });
+
+    socket.on('room:state', (nextState: ProjectedRoomState) => {
+      const prevPhase = prevPhaseRef.current;
+      if (prevPhase && prevPhase !== nextState.phase) {
+        if (
+          nextState.phase === 'BASH_REVIEW' &&
+          (nextState.currentRound?.bashedCount ?? 0) > 0
+        ) {
+          sound.playBash();
+        } else if (nextState.phase === 'ROUND_RESULT') {
+          if (nextState.currentRound?.outcome === 'CORRECT') sound.playSuccess();
+          else sound.playFail();
+        } else if (nextState.phase === 'GUESSING') {
+          sound.playPop();
+        }
+      }
+      prevPhaseRef.current = nextState.phase;
+      setRoom(nextState);
+    });
+
+    socket.on('reaction:broadcast', (event: ReactionEvent) => {
+      setReactions((prev) => [...prev.slice(-14), event]);
+      setTimeout(() => {
+        setReactions((prev) => prev.filter((r) => r.id !== event.id));
+      }, 2600);
+    });
+
+    socket.on(
+      'toast:notice',
+      (notice: { type: 'info' | 'warning' | 'success'; code: string; messageAr: string; messageEn: string }) => {
+        const id = `${Date.now()}-${Math.random()}`;
+        setToasts((prev) => [...prev, { id, ...notice }]);
+        setTimeout(() => {
+          setToasts((prev) => prev.filter((t) => t.id !== id));
+        }, 4200);
+      }
+    );
+
+    return () => {
+      socket.disconnect();
+    };
+  }, []);
+
+  const emitAsync = useCallback(<T = { ok: boolean; errorCode?: string }>(event: string, payload?: unknown) => {
+    return new Promise<T>((resolve) => {
+      const socket = socketRef.current;
+      if (!socket || !socket.connected) {
+        resolve({ ok: false, errorCode: 'DISCONNECTED' } as T);
+        return;
+      }
+      socket.emit(event, payload, (res: T) => resolve(res));
+    });
+  }, []);
+
+  const createRoom = useCallback(
+    async (playerName: string, language: PackLanguage, avatarEmoji: string) => {
+      const res = await emitAsync<{
+        ok: boolean;
+        roomCode?: string;
+        reconnectToken?: string;
+        errorCode?: string;
+      }>('room:create', { playerName, language, avatarEmoji });
+      if (res.ok && res.roomCode && res.reconnectToken) {
+        saveSession({ roomCode: res.roomCode, playerName, reconnectToken: res.reconnectToken });
+        sound.playPop();
+      }
+      return res;
+    },
+    [emitAsync]
+  );
+
+  const createSoloWithBots = useCallback(
+    async (playerName: string, language: PackLanguage, avatarEmoji: string, botCount = 3) => {
+      const res = await emitAsync<{
+        ok: boolean;
+        roomCode?: string;
+        reconnectToken?: string;
+        errorCode?: string;
+      }>('room:create_solo', { playerName, language, avatarEmoji, botCount });
+      if (res.ok && res.roomCode && res.reconnectToken) {
+        saveSession({ roomCode: res.roomCode, playerName, reconnectToken: res.reconnectToken });
+        sound.playPop();
+      }
+      return res;
+    },
+    [emitAsync]
+  );
+
+  const addBot = useCallback(async () => {
+    const res = await emitAsync<{ ok: boolean; errorCode?: string }>('room:add_bot');
+    if (res.ok) sound.playPop();
+    return res;
+  }, [emitAsync]);
+
+  const joinRoom = useCallback(
+    async (roomCode: string, playerName: string, avatarEmoji: string) => {
+      const res = await emitAsync<{
+        ok: boolean;
+        roomCode?: string;
+        reconnectToken?: string;
+        errorCode?: string;
+      }>('room:join', { roomCode, playerName, avatarEmoji });
+      if (res.ok && res.roomCode && res.reconnectToken) {
+        saveSession({ roomCode: res.roomCode, playerName, reconnectToken: res.reconnectToken });
+        sound.playPop();
+      }
+      return res;
+    },
+    [emitAsync]
+  );
+
+  const leaveRoom = useCallback(() => {
+    saveSession(null);
+    setRoom(null);
+    prevPhaseRef.current = null;
+    socketRef.current?.disconnect();
+    socketRef.current?.connect();
+  }, []);
+
+  const updateSettings = useCallback(
+    (patch: Partial<RoomSettings>) => emitAsync('room:settings:update', patch),
+    [emitAsync]
+  );
+
+  const uploadCustomPack = useCallback(
+    (name: string, lang: 'ar' | 'en', words: string[]) =>
+      emitAsync('room:pack:upload', { name, lang, words }),
+    [emitAsync]
+  );
+
+  const kickPlayer = useCallback(
+    (playerId: string) => emitAsync('room:kick', { playerId }),
+    [emitAsync]
+  );
+
+  const startGame = useCallback(() => emitAsync('game:start'), [emitAsync]);
+
+  const submitClue = useCallback(
+    async (text: string, slotIndex = 0) => {
+      const res = await emitAsync<{ ok: boolean; errorCode?: string }>('clue:submit', {
+        text,
+        slotIndex,
+      });
+      if (res.ok) sound.playSubmit();
+      return res;
+    },
+    [emitAsync]
+  );
+
+  const toggleClueFlag = useCallback(
+    (clueId: string, reason: FlagReason) => {
+      sound.playPop();
+      return emitAsync('review:toggle_flag', { clueId, reason });
+    },
+    [emitAsync]
+  );
+
+  const markReviewReady = useCallback(() => {
+    sound.playPop();
+    return emitAsync('review:ready');
+  }, [emitAsync]);
+
+  const submitGuess = useCallback(
+    (text: string) => emitAsync('guess:submit', { text }),
+    [emitAsync]
+  );
+
+  const passGuess = useCallback(() => emitAsync('guess:pass'), [emitAsync]);
+
+  const overrideAcceptGuess = useCallback(
+    () => emitAsync('guess:override_accept'),
+    [emitAsync]
+  );
+
+  const nextRound = useCallback(() => emitAsync('round:next'), [emitAsync]);
+
+  const returnToLobby = useCallback(() => emitAsync('game:return_lobby'), [emitAsync]);
+
+  const sendReaction = useCallback((emoji: string) => {
+    socketRef.current?.emit('reaction:send', { emoji });
+  }, []);
+
+  return {
+    connected,
+    room,
+    reactions,
+    toasts,
+    createRoom,
+    createSoloWithBots,
+    addBot,
+    joinRoom,
+    leaveRoom,
+    updateSettings,
+    uploadCustomPack,
+    kickPlayer,
+    startGame,
+    submitClue,
+    toggleClueFlag,
+    markReviewReady,
+    submitGuess,
+    passGuess,
+    overrideAcceptGuess,
+    nextRound,
+    returnToLobby,
+    sendReaction,
+  };
+}
