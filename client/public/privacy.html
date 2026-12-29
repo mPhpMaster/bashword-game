@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy — Bashword</title>
+    <style>
+      :root {
+        --bg: #f5f3fa;
+        --purple: #7b4ce2;
+        --yellow: #f2dc24;
+        --ink: #141414;
+        --muted: #575366;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        color: var(--ink);
+        background-color: var(--bg);
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='32' viewBox='0 0 64 32'%3E%3Cpath d='M0 16 L16 4 L32 16 L48 4 L64 16' fill='none' stroke='%23E5E0F5' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M0 32 L16 20 L32 32 L48 20 L64 32' fill='none' stroke='%23E5E0F5' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+        line-height: 1.65;
+        padding: 32px 16px 56px;
+      }
+      .wrap { max-width: 780px; margin: 0 auto; }
+      .hero {
+        background: var(--purple);
+        color: #fff;
+        border: 2px solid var(--ink);
+        border-radius: 20px;
+        box-shadow: 0 4px 0 var(--ink);
+        padding: 28px 24px;
+        margin-bottom: 24px;
+        text-align: center;
+      }
+      .hero h1 { margin: 0 0 6px; font-size: 2rem; font-weight: 900; }
+      .hero p { margin: 0; opacity: 0.92; font-size: 0.95rem; }
+      .card {
+        background: #fff;
+        border: 2px solid var(--ink);
+        border-radius: 20px;
+        box-shadow: 0 4px 0 var(--ink);
+        padding: 26px 24px;
+        margin-bottom: 20px;
+      }
+      h2 { margin-top: 22px; margin-bottom: 8px; font-size: 1.15rem; color: var(--purple); }
+      h2:first-child { margin-top: 0; }
+      p, li { color: #27272a; font-size: 0.96rem; }
+      ul { padding-inline-start: 20px; }
+      .nav {
+        display: flex;
+        justify-content: center;
+        gap: 12px;
+        margin-top: 20px;
+        flex-wrap: wrap;
+      }
+      .btn {
+        display: inline-block;
+        padding: 10px 18px;
+        border-radius: 14px;
+        border: 2px solid var(--ink);
+        background: var(--yellow);
+        color: var(--ink);
+        font-weight: 800;
+        text-decoration: none;
+        box-shadow: 0 3px 0 var(--ink);
+      }
+      .btn-white { background: #fff; }
+      .ar { direction: rtl; text-align: right; }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <section class="hero">
+        <h1>Bashword — Privacy Policy</h1>
+        <p>Effective Date: December 29, 2026 &bull; سياسة الخصوصية</p>
+      </section>
+
+      <article class="card">
+        <h2>1. Information We Collect</h2>
+        <p>Bashword collects only the minimal temporary information needed to run your live game session:</p>
+        <ul>
+          <li><strong>Web Players:</strong> Your chosen nickname, selected emoji avatar, and in-game clues/guesses for the active room.</li>
+          <li><strong>Discord Activity Players:</strong> When you authorize Bashword via Discord OAuth2 (<code>identify</code>), we temporarily receive your Discord user ID, display name/username, avatar hash, and the Activity <code>instanceId</code> / <code>channelId</code> so you and your voice-channel friends automatically join the same game room.</li>
+          <li><strong>Local Browser Preferences:</strong> Language preference (Arabic/English), sound mute setting, nickname, and temporary reconnect token stored only in your browser's local/session storage.</li>
+        </ul>
+
+        <h2>2. How We Use Information</h2>
+        <ul>
+          <li>To display your name and avatar to other players in the same game room.</li>
+          <li>To match participants in the same Discord Voice Channel Activity into one shared Bashword room.</li>
+          <li>To support temporary reconnection if your internet briefly drops.</li>
+        </ul>
+
+        <h2>3. Data Retention &amp; Storage</h2>
+        <p>
+          Game rooms, clues, and Discord user session metadata are stored <strong>temporarily in memory</strong> during
+          active gameplay and are automatically deleted when everyone leaves or after 30 minutes of inactivity. We do
+          <strong>not</strong> store Discord OAuth access tokens on our server, and we do <strong>not</strong> sell,
+          rent, or share your personal data with third parties for advertising or tracking.
+        </p>
+
+        <h2>4. Children's Privacy</h2>
+        <p>
+          Bashword is not directed to children under 13 (or the minimum age required by Discord in your jurisdiction).
+        </p>
+
+        <h2>5. Your Rights &amp; Contact</h2>
+        <p>
+          Because Bashword does not keep permanent user accounts or databases of personal data, leaving the room or
+          clearing browser storage removes your session data immediately. For privacy inquiries, contact us via
+          <a href="https://github.com/mPhpMaster/bashword-game" target="_blank" rel="noreferrer">github.com/mPhpMaster/bashword-game</a>.
+        </p>
+      </article>
+
+      <article class="card ar">
+        <h2>ملخص سياسة الخصوصية (بالعربية)</h2>
+        <ul>
+          <li>لا نجمع سوى الحد الأدنى المؤقت لتشغيل الجولة (اسمك، صورتك في ديسكورد، ومعرّف الجلسة لربطك مع أصدقائك في نفس الروم الصوتي).</li>
+          <li>تُحذف بيانات الغرف والتلميحات تلقائياً عند انتهاء اللعب أو بعد 30 دقيقة من الخمول.</li>
+          <li>لا نحتفظ بتوكنات ديسكورد على الخادم ولا نبيع أو نشارك بياناتك مع أي جهة خارجية.</li>
+        </ul>
+      </article>
+
+      <div class="nav">
+        <a class="btn" href="/">Back to Bashword</a>
+        <a class="btn btn-white" href="/terms">Terms of Service</a>
+      </div>
+    </main>
+  </body>
+</html>

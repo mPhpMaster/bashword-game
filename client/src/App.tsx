@@ -176,6 +176,16 @@ export function App() {
         )}
       </main>
 
+      <footer className="py-4 text-center text-xs font-bold text-muted flex items-center justify-center gap-3">
+        <a href="/terms" target="_blank" rel="noreferrer" className="hover:text-quizpurple underline">
+          {locale === 'ar' ? 'شروط الاستخدام' : 'Terms of Service'}
+        </a>
+        <span>•</span>
+        <a href="/privacy" target="_blank" rel="noreferrer" className="hover:text-quizpurple underline">
+          {locale === 'ar' ? 'سياسة الخصوصية' : 'Privacy Policy'}
+        </a>
+      </footer>
+
       <RulesModal open={rulesOpen} locale={locale} onClose={() => setRulesOpen(false)} />
 
       {/* Rejoin Previous Game Prompt (shown on page refresh when session is still active) */}

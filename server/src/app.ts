@@ -87,6 +87,12 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
   });
 
   if (serveStatic && fs.existsSync(CLIENT_DIST)) {
+    app.get('/terms', (_req, res) => {
+      res.sendFile(path.join(CLIENT_DIST, 'terms.html'));
+    });
+    app.get('/privacy', (_req, res) => {
+      res.sendFile(path.join(CLIENT_DIST, 'privacy.html'));
+    });
     app.use(express.static(CLIENT_DIST));
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api') || req.path.startsWith('/socket.io')) return next();
