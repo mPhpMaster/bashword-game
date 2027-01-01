@@ -27,6 +27,7 @@ interface StoredSession {
   roomCode: string;
   playerName: string;
   reconnectToken: string;
+  savedAt?: number;
 }
 
 export interface PendingRejoinInfo {
@@ -74,10 +75,18 @@ function syncRoomCodeInUrl(roomCode: string | null) {
   }
 }
 
+const SESSION_TTL_MS = 30 * 60 * 1000;
+
 function saveSession(session: StoredSession | null) {
   try {
-    if (!session) sessionStorage.removeItem(SESSION_KEY);
-    else sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    if (!session) {
+      sessionStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(SESSION_KEY);
+    } else {
+      const payload = JSON.stringify({ ...session, savedAt: Date.now() });
+      sessionStorage.setItem(SESSION_KEY, payload);
+      localStorage.setItem(SESSION_KEY, payload);
+    }
   } catch {
     // ignore storage errors
   }
@@ -85,8 +94,15 @@ function saveSession(session: StoredSession | null) {
 
 function loadSession(): StoredSession | null {
   try {
-    const raw = sessionStorage.getItem(SESSION_KEY);
-    return raw ? (JSON.parse(raw) as StoredSession) : null;
+    const raw = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredSession;
+    if (!parsed?.roomCode || !parsed?.reconnectToken) return null;
+    if (parsed.savedAt && Date.now() - parsed.savedAt > SESSION_TTL_MS) {
+      saveSession(null);
+      return null;
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -190,47 +206,34 @@ export function useBashwordSocket() {
       const saved = loadSession();
       if (!saved) return;
 
-      // If this tab already had the room open (brief network blip, NOT a page refresh), auto-rejoin silently
-      if (roomRef.current && roomRef.current.code === saved.roomCode) {
-        socket.emit(
-          'room:join',
-          {
-            roomCode: saved.roomCode,
-            playerName: saved.playerName,
-            reconnectToken: saved.reconnectToken,
-          },
-          (res: { ok?: boolean }) => {
-            if (!res?.ok) {
-              saveSession(null);
-              syncRoomCodeInUrl(null);
-              setRoom(null);
-            }
-          }
-        );
+      // If URL explicitly points to a DIFFERENT room code, don't hijack the user back to an old room
+      const urlRoom = new URLSearchParams(window.location.search).get('room')?.trim().toUpperCase();
+      if (urlRoom && urlRoom !== saved.roomCode.toUpperCase()) {
         return;
       }
 
-      // Fresh page load / refresh: check if previous game session is still alive and ask the user!
+      // Automatically rejoin the active room on refresh or reconnect!
       socket.emit(
-        'room:check_session',
-        { roomCode: saved.roomCode, reconnectToken: saved.reconnectToken },
-        (res: {
-          exists?: boolean;
-          roomCode?: string;
-          playerName?: string;
-          phase?: string;
-          playersCount?: number;
-        }) => {
-          if (res?.exists && res.roomCode) {
-            setPendingRejoin({
+        'room:join',
+        {
+          roomCode: saved.roomCode,
+          playerName: saved.playerName,
+          reconnectToken: saved.reconnectToken,
+        },
+        (res: { ok?: boolean; roomCode?: string; reconnectToken?: string }) => {
+          if (res?.ok && res.roomCode && res.reconnectToken) {
+            saveSession({
               roomCode: res.roomCode,
-              playerName: res.playerName || saved.playerName,
-              reconnectToken: saved.reconnectToken,
-              phase: res.phase || 'LOBBY',
-              playersCount: res.playersCount || 1,
+              playerName: saved.playerName,
+              reconnectToken: res.reconnectToken,
             });
+            syncRoomCodeInUrl(res.roomCode);
           } else {
             saveSession(null);
+            if (roomRef.current) {
+              syncRoomCodeInUrl(null);
+              setRoom(null);
+            }
           }
         }
       );
