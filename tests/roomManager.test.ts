@@ -533,4 +533,58 @@ describe('RoomManager State Machine & Anti-Cheat Projector', () => {
 
     mgr.destroy();
   });
+
+  it('lets each player add, update, and remove their own personal custom packs in the lobby', () => {
+    const mgr = createTestManager();
+    const { room, player: host } = mgr.createRoom({ socketId: 's1', playerName: 'Host', language: 'ar' });
+    const j2 = mgr.joinRoom({ roomCode: room.code, socketId: 's2', playerName: 'Sara' });
+    const j3 = mgr.joinRoom({ roomCode: room.code, socketId: 's3', playerName: 'Omar' });
+    if (!j2.ok || !j3.ok) throw new Error('join failed');
+
+    // Non-host player Sara adds her own personal pack
+    const addRes = mgr.addCustomPack(room.code, j2.player.id, {
+      name: 'أكلات سارة',
+      lang: 'ar',
+      words: ['كبسة', 'شاورما', 'فلافل'],
+      personalPackId: 'pp-sara-1',
+    });
+    expect(addRes.ok).toBe(true);
+    expect(addRes.packId).toBeTruthy();
+    expect(room.customPacks).toHaveLength(1);
+    expect(room.customPacks[0].ownerId).toBe(j2.player.id);
+    expect(room.settings.wordPackIds).toContain(addRes.packId);
+
+    // Re-uploading the same personalPackId updates it in place (no duplicate pack!)
+    const updateRes = mgr.addCustomPack(room.code, j2.player.id, {
+      name: 'أكلات سارة المحدثة',
+      lang: 'ar',
+      words: ['كبسة', 'شاورما', 'فلافل', 'مندي'],
+      personalPackId: 'pp-sara-1',
+    });
+    expect(updateRes.ok).toBe(true);
+    expect(updateRes.packId).toBe(addRes.packId);
+    expect(room.customPacks).toHaveLength(1);
+    expect(room.customPacks[0].words).toHaveLength(4);
+
+    // Another non-host player (Omar) CANNOT remove Sara's pack
+    expect(mgr.removeCustomPack(room.code, j3.player.id, addRes.packId!).errorCode).toBe('FORBIDDEN');
+
+    // Sara (the owner) CAN remove her own pack
+    expect(mgr.removeCustomPack(room.code, j2.player.id, addRes.packId!).ok).toBe(true);
+    expect(room.customPacks).toHaveLength(0);
+    expect(room.settings.wordPackIds).not.toContain(addRes.packId);
+
+    // Host can also add & remove any pack
+    const hostAdd = mgr.addCustomPack(room.code, j2.player.id, {
+      name: 'أفلام',
+      lang: 'ar',
+      words: ['تيتانيك', 'باتمان', 'إنسبشن'],
+      personalPackId: 'pp-sara-2',
+    });
+    expect(hostAdd.ok).toBe(true);
+    expect(mgr.removeCustomPack(room.code, host.id, hostAdd.packId!).ok).toBe(true);
+    expect(room.customPacks).toHaveLength(0);
+
+    mgr.destroy();
+  });
 });

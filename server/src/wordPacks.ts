@@ -8,6 +8,9 @@ export interface WordPackDefinition {
   descriptionEn: string;
   lang: 'ar' | 'en';
   words: WordEntry[];
+  ownerId?: string;
+  ownerName?: string;
+  personalPackId?: string;
 }
 
 type CompactWord = [
@@ -1234,6 +1237,9 @@ export function getPackSummaries(customPacks: WordPackDefinition[] = []): WordPa
     lang: p.lang,
     count: p.words.length,
     isCustom: p.id.startsWith('custom-'),
+    ownerId: p.ownerId,
+    ownerName: p.ownerName,
+    personalPackId: p.personalPackId,
   }));
 }
 

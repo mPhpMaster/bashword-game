@@ -508,8 +508,13 @@ export function useBashwordSocket() {
   );
 
   const uploadCustomPack = useCallback(
-    (name: string, lang: 'ar' | 'en', words: string[]) =>
-      emitAsync('room:pack:upload', { name, lang, words }),
+    (name: string, lang: 'ar' | 'en', words: string[], personalPackId?: string) =>
+      emitAsync('room:pack:upload', { name, lang, words, personalPackId }),
+    [emitAsync]
+  );
+
+  const removeCustomPack = useCallback(
+    (packId: string) => emitAsync('room:pack:remove', { packId }),
     [emitAsync]
   );
 
@@ -589,6 +594,7 @@ export function useBashwordSocket() {
     leaveRoom,
     updateSettings,
     uploadCustomPack,
+    removeCustomPack,
     kickPlayer,
     startGame,
     submitClue,

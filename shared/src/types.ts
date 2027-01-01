@@ -43,6 +43,9 @@ export interface WordPackSummary {
   lang: 'ar' | 'en';
   count: number;
   isCustom?: boolean;
+  ownerId?: string;
+  ownerName?: string;
+  personalPackId?: string;
 }
 
 export interface RoomSettings {

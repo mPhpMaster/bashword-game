@@ -163,10 +163,12 @@ export function App() {
             room={socket.room}
             locale={locale}
             inDiscord={socket.discord.inDiscord}
+            discordUserId={socket.discord.session?.user.id}
             discordParticipantsCount={socket.discord.participants.length}
             onOpenDiscordInvite={socket.openDiscordInvite}
             onUpdateSettings={socket.updateSettings}
             onUploadPack={socket.uploadCustomPack}
+            onRemovePack={socket.removeCustomPack}
             onAddBot={socket.addBot}
             onKickPlayer={socket.kickPlayer}
             onStartGame={socket.startGame}

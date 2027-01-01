@@ -864,12 +864,13 @@ export class RoomManager {
   addCustomPack(
     roomCode: string,
     requesterId: string,
-    params: { name: string; lang: 'ar' | 'en'; words: string[] }
+    params: { name: string; lang: 'ar' | 'en'; words: string[]; personalPackId?: string }
   ): { ok: boolean; errorCode?: string; packId?: string } {
     const room = this.getRoom(roomCode);
     if (!room) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
     const requester = room.players.find((p) => p.id === requesterId);
-    if (!requester?.isHost) return { ok: false, errorCode: 'HOST_ONLY' };
+    if (!requester) return { ok: false, errorCode: 'PLAYER_NOT_FOUND' };
+    if (room.phase !== 'LOBBY') return { ok: false, errorCode: 'NOT_IN_LOBBY' };
 
     const cleanedWords = Array.from(
       new Set(
@@ -883,28 +884,87 @@ export class RoomManager {
       return { ok: false, errorCode: 'NEED_AT_LEAST_3_WORDS' };
     }
 
-    const packId = `custom-${crypto.randomBytes(3).toString('hex')}`;
+    const personalPackId = params.personalPackId?.trim().slice(0, 64) || undefined;
+    const existingIdx = personalPackId
+      ? room.customPacks.findIndex(
+          (p) => p.ownerId === requester.id && p.personalPackId === personalPackId
+        )
+      : -1;
+
+    if (existingIdx === -1 && room.customPacks.length >= 24) {
+      return { ok: false, errorCode: 'TOO_MANY_CUSTOM_PACKS' };
+    }
+
+    const packId =
+      existingIdx >= 0
+        ? room.customPacks[existingIdx].id
+        : `custom-${crypto.randomBytes(3).toString('hex')}`;
     const packName = params.name.trim().slice(0, 30) || 'Custom Pack';
     const def: WordPackDefinition = {
       id: packId,
       nameAr: packName,
       nameEn: packName,
-      descriptionAr: `حزمة مخصصة (${cleanedWords.length} كلمة)`,
-      descriptionEn: `Custom pack (${cleanedWords.length} words)`,
+      descriptionAr: `حزمة ${requester.name} (${cleanedWords.length} كلمة)`,
+      descriptionEn: `${requester.name}'s pack (${cleanedWords.length} words)`,
       lang: params.lang,
+      ownerId: requester.id,
+      ownerName: requester.name,
+      personalPackId,
       words: cleanedWords.map((word, idx) => ({
         id: `${packId}-${idx + 1}`,
         word,
         lang: params.lang,
-        category: params.lang === 'ar' ? 'مخصص' : 'Custom',
+        category: packName,
         difficulty: 'medium',
       })),
     };
 
-    room.customPacks.push(def);
+    if (existingIdx >= 0) {
+      room.customPacks[existingIdx] = def;
+    } else {
+      room.customPacks.push(def);
+    }
+
+    // Auto-select the newly added custom pack so it's immediately ready to play
     room.settings.wordPackIds = Array.from(new Set([...room.settings.wordPackIds, packId]));
     this.emitUpdate(room);
     return { ok: true, packId };
+  }
+
+  removeCustomPack(
+    roomCode: string,
+    requesterId: string,
+    packId: string
+  ): { ok: boolean; errorCode?: string } {
+    const room = this.getRoom(roomCode);
+    if (!room) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
+    const requester = room.players.find((p) => p.id === requesterId);
+    if (!requester) return { ok: false, errorCode: 'PLAYER_NOT_FOUND' };
+    if (room.phase !== 'LOBBY') return { ok: false, errorCode: 'NOT_IN_LOBBY' };
+
+    const idx = room.customPacks.findIndex((p) => p.id === packId);
+    if (idx === -1) return { ok: false, errorCode: 'PACK_NOT_FOUND' };
+
+    const pack = room.customPacks[idx];
+    if (!requester.isHost && pack.ownerId !== requester.id) {
+      return { ok: false, errorCode: 'FORBIDDEN' };
+    }
+
+    room.customPacks.splice(idx, 1);
+    const nextIds = room.settings.wordPackIds.filter((id) => id !== packId);
+    if (nextIds.length === 0) {
+      room.settings.wordPackIds =
+        room.settings.language === 'ar'
+          ? ['ar-classic', 'ar-culture']
+          : room.settings.language === 'mixed'
+          ? ['en-classic', 'en-pop', 'ar-classic', 'ar-culture']
+          : ['en-classic', 'en-pop'];
+    } else {
+      room.settings.wordPackIds = nextIds;
+    }
+
+    this.emitUpdate(room);
+    return { ok: true };
   }
 
   startGame(

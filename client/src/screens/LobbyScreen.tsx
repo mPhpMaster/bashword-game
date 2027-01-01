@@ -1,16 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bot,
   Check,
   Copy,
   Crown,
   Play,
-  Plus,
   Settings,
   Trash2,
   Users,
   BookOpen,
   LogOut,
+  X,
 } from 'lucide-react';
 import {
   AllBashedBehavior,
@@ -23,15 +23,30 @@ import {
 import { getT } from '../i18n';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { ReconnectCountdown } from '../components/ReconnectCountdown';
+import { CustomPackModal } from '../components/CustomPackModal';
+import { PersonalPacksPanel } from '../components/PersonalPacksPanel';
+import {
+  deletePersonalPack,
+  loadPersonalPacks,
+  PersonalWordPack,
+  upsertPersonalPack,
+} from '../lib/personalPacks';
 
 interface LobbyScreenProps {
   room: ProjectedRoomState;
   locale: Locale;
   inDiscord?: boolean;
+  discordUserId?: string;
   discordParticipantsCount?: number;
   onOpenDiscordInvite?: () => void;
   onUpdateSettings: (patch: Partial<RoomSettings>) => Promise<{ ok: boolean; errorCode?: string }>;
-  onUploadPack: (name: string, lang: 'ar' | 'en', words: string[]) => Promise<{ ok: boolean; errorCode?: string }>;
+  onUploadPack: (
+    name: string,
+    lang: 'ar' | 'en',
+    words: string[],
+    personalPackId?: string
+  ) => Promise<{ ok: boolean; errorCode?: string }>;
+  onRemovePack: (packId: string) => Promise<{ ok: boolean; errorCode?: string }>;
   onAddBot: () => Promise<{ ok: boolean; errorCode?: string }>;
   onKickPlayer: (playerId: string) => Promise<{ ok: boolean }>;
   onStartGame: () => Promise<{ ok: boolean; errorCode?: string }>;
@@ -42,10 +57,12 @@ export function LobbyScreen({
   room,
   locale,
   inDiscord = false,
+  discordUserId,
   discordParticipantsCount = 0,
   onOpenDiscordInvite,
   onUpdateSettings,
   onUploadPack,
+  onRemovePack,
   onAddBot,
   onKickPlayer,
   onStartGame,
@@ -55,13 +72,19 @@ export function LobbyScreen({
   const me = room.players.find((p) => p.id === room.youId);
   const isHost = Boolean(me?.isHost);
   const connectedCount = room.players.filter((p) => p.connected).length;
+  const ownerKey = discordUserId || me?.discordUserId || 'web-local';
 
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showCustomModal, setShowCustomModal] = useState(false);
-  const [customName, setCustomName] = useState('');
-  const [customLang, setCustomLang] = useState<'ar' | 'en'>(locale === 'ar' ? 'ar' : 'en');
-  const [customWordsText, setCustomWordsText] = useState('');
+  const [editingPack, setEditingPack] = useState<PersonalWordPack | null>(null);
+  const [personalPacks, setPersonalPacks] = useState<PersonalWordPack[]>(() =>
+    loadPersonalPacks(ownerKey)
+  );
+
+  useEffect(() => {
+    setPersonalPacks(loadPersonalPacks(ownerKey));
+  }, [ownerKey]);
 
   const handleCopyInvite = async () => {
     const url = `${window.location.origin}/?room=${room.code}`;
@@ -91,18 +114,55 @@ export function LobbyScreen({
     onUpdateSettings({ wordPackIds: next });
   };
 
-  const handleSaveCustomPack = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const words = customWordsText
-      .split(/\r?\n|,|،/)
-      .map((w) => w.trim())
-      .filter(Boolean);
-    const res = await onUploadPack(customName || 'Custom Pack', customLang, words);
-    if (res.ok) {
-      setCustomName('');
-      setCustomWordsText('');
-      setShowCustomModal(false);
-    } else if (res.errorCode) {
+  const handleSaveCustomPack = async (params: {
+    id?: string;
+    name: string;
+    lang: 'ar' | 'en';
+    words: string[];
+    addToRoom: boolean;
+  }): Promise<string | null> => {
+    setError(null);
+    const { pack, all } = upsertPersonalPack(ownerKey, {
+      id: params.id,
+      name: params.name,
+      lang: params.lang,
+      words: params.words,
+    });
+    setPersonalPacks(all);
+
+    const alreadyInRoom = room.availablePacks.some(
+      (rp) => rp.ownerId === room.youId && rp.personalPackId === pack.id
+    );
+    if (params.addToRoom || alreadyInRoom) {
+      const res = await onUploadPack(pack.name, pack.lang, pack.words, pack.id);
+      if (!res.ok && res.errorCode) {
+        return (t.errors as Record<string, string>)[res.errorCode] || res.errorCode;
+      }
+    }
+    return null;
+  };
+
+  const handleDeletePersonalPack = async (pack: PersonalWordPack) => {
+    const loaded = room.availablePacks.find(
+      (rp) => rp.ownerId === room.youId && rp.personalPackId === pack.id
+    );
+    if (loaded) {
+      await onRemovePack(loaded.id);
+    }
+    setPersonalPacks(deletePersonalPack(ownerKey, pack.id));
+  };
+
+  const handleTogglePersonalPackInRoom = async (
+    pack: PersonalWordPack,
+    loadedRoomPackId?: string
+  ) => {
+    setError(null);
+    if (loadedRoomPackId) {
+      await onRemovePack(loadedRoomPackId);
+      return;
+    }
+    const res = await onUploadPack(pack.name, pack.lang, pack.words, pack.id);
+    if (!res.ok && res.errorCode) {
       setError((t.errors as Record<string, string>)[res.errorCode] || res.errorCode);
     }
   };
@@ -490,126 +550,105 @@ export function LobbyScreen({
             </div>
 
             {/* Word Packs */}
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <label className="text-sm font-black flex items-center gap-1.5">
-                  <BookOpen className="w-4 h-4 text-cobalt" />
-                  {t.wordPacks}
-                </label>
-                {isHost && (
-                  <button
-                    type="button"
-                    onClick={() => setShowCustomModal(true)}
-                    className="text-xs font-extrabold text-cobalt hover:underline inline-flex items-center gap-1"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    {t.addCustomPack}
-                  </button>
-                )}
+            <div className="space-y-4">
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-sm font-black flex items-center gap-1.5">
+                    <BookOpen className="w-4 h-4 text-cobalt" />
+                    {t.wordPacks}
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {room.availablePacks.map((pack) => {
+                    const selected = room.settings.wordPackIds.includes(pack.id);
+                    const canRemoveFromRoom = Boolean(
+                      pack.isCustom && (isHost || pack.ownerId === room.youId)
+                    );
+                    return (
+                      <div
+                        key={pack.id}
+                        className={`relative text-start p-3.5 rounded-2xl border-2 transition-all ${
+                          selected
+                            ? 'bg-quizyellow border-ink shadow-card-sm'
+                            : 'bg-white border-ink/25 opacity-85 hover:border-ink'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          disabled={!isHost}
+                          onClick={() => togglePack(pack.id)}
+                          className="w-full text-start disabled:cursor-default"
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <span className="font-extrabold text-sm text-ink truncate">
+                              {locale === 'ar' ? pack.nameAr : pack.nameEn}
+                            </span>
+                            <span
+                              className={`text-[10px] font-black px-2 py-0.5 rounded-full border border-ink shrink-0 ${
+                                selected ? 'bg-quizpurple text-white' : 'bg-[#F5F3FA] text-muted'
+                              }`}
+                            >
+                              {pack.count}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-ink/75 font-semibold line-clamp-2">
+                            {locale === 'ar' ? pack.descriptionAr : pack.descriptionEn}
+                          </p>
+                        </button>
+                        {canRemoveFromRoom && (
+                          <button
+                            type="button"
+                            onClick={() => onRemovePack(pack.id)}
+                            title={t.deletePersonalPack}
+                            className="mt-2 inline-flex items-center gap-1 text-[10px] font-black text-bash hover:underline"
+                          >
+                            <X className="w-3 h-3" />
+                            {locale === 'ar' ? 'إزالة من الغرفة' : 'Remove from room'}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {room.availablePacks.map((pack) => {
-                  const selected = room.settings.wordPackIds.includes(pack.id);
-                  return (
-                    <button
-                      key={pack.id}
-                      type="button"
-                      disabled={!isHost}
-                      onClick={() => togglePack(pack.id)}
-                      className={`text-start p-3.5 rounded-2xl border-2 transition-all ${
-                        selected
-                          ? 'bg-quizyellow border-ink shadow-card-sm'
-                          : 'bg-white border-ink/25 opacity-80 hover:border-ink'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="font-extrabold text-sm text-ink">
-                          {locale === 'ar' ? pack.nameAr : pack.nameEn}
-                        </span>
-                        <span
-                          className={`text-[10px] font-black px-2 py-0.5 rounded-full border border-ink ${
-                            selected ? 'bg-quizpurple text-white' : 'bg-[#F5F3FA] text-muted'
-                          }`}
-                        >
-                          {pack.count}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-ink/75 font-semibold line-clamp-2">
-                        {locale === 'ar' ? pack.descriptionAr : pack.descriptionEn}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
+              {/* Every Player's Own Saved Personal Packs */}
+              <PersonalPacksPanel
+                locale={locale}
+                packs={personalPacks}
+                roomPacks={room.availablePacks}
+                youId={room.youId}
+                onCreateNew={() => {
+                  setEditingPack(null);
+                  setShowCustomModal(true);
+                }}
+                onEdit={(pack) => {
+                  setEditingPack(pack);
+                  setShowCustomModal(true);
+                }}
+                onDelete={handleDeletePersonalPack}
+                onToggleInRoom={handleTogglePersonalPackInRoom}
+              />
             </div>
           </div>
         </div>
       </div>
 
-      {/* Custom Pack Modal */}
+      {/* Custom Pack + AI Prompt Modal */}
       {showCustomModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4"
-          onClick={() => setShowCustomModal(false)}
-        >
-          <form
-            onSubmit={handleSaveCustomPack}
-            onClick={(e) => e.stopPropagation()}
-            className="bw-card w-full max-w-md p-6 space-y-4"
-          >
-            <h3 className="text-lg font-black">{t.addCustomPack}</h3>
-            <div>
-              <label className="block text-xs font-extrabold mb-1">{t.customPackName}</label>
-              <input
-                type="text"
-                required
-                value={customName}
-                onChange={(e) => setCustomName(e.target.value)}
-                className="bw-input"
-              />
-            </div>
-            <div className="flex gap-2">
-              {(['ar', 'en'] as const).map((l) => (
-                <button
-                  key={l}
-                  type="button"
-                  onClick={() => setCustomLang(l)}
-                  className={`flex-1 py-2 rounded-xl border-2 text-xs font-extrabold ${
-                    customLang === l
-                      ? 'bg-quizpurple text-white border-ink shadow-card-sm'
-                      : 'bg-[#F5F3FA] border-ink/30'
-                  }`}
-                >
-                  {l === 'ar' ? t.langAr : t.langEn}
-                </button>
-              ))}
-            </div>
-            <div>
-              <label className="block text-xs font-extrabold mb-1">{t.customPackWords}</label>
-              <textarea
-                rows={6}
-                required
-                value={customWordsText}
-                onChange={(e) => setCustomWordsText(e.target.value)}
-                placeholder={locale === 'ar' ? 'قهوة\nشاطئ\nصاروخ' : 'Coffee\nBeach\nRocket'}
-                className="bw-input text-sm"
-              />
-            </div>
-            <div className="flex gap-2 justify-end">
-              <button
-                type="button"
-                onClick={() => setShowCustomModal(false)}
-                className="bw-btn-ghost text-sm"
-              >
-                {t.cancel}
-              </button>
-              <button type="submit" className="bw-btn-mint text-sm">
-                {t.savePack}
-              </button>
-            </div>
-          </form>
-        </div>
+        <CustomPackModal
+          key={editingPack?.id || 'new-pack'}
+          open={showCustomModal}
+          locale={locale}
+          inDiscord={inDiscord}
+          initialPack={editingPack}
+          onClose={() => {
+            setShowCustomModal(false);
+            setEditingPack(null);
+          }}
+          onSave={handleSaveCustomPack}
+        />
       )}
     </div>
   );

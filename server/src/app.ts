@@ -315,12 +315,21 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
     socket.on(
       'room:pack:upload',
       (
-        payload: { name: string; lang: 'ar' | 'en'; words: string[] },
+        payload: { name: string; lang: 'ar' | 'en'; words: string[]; personalPackId?: string },
         ack?: (res: unknown) => void
       ) => {
         const binding = roomManager.getSocketBinding(socket.id);
         if (!binding) return ack?.({ ok: false, errorCode: 'NOT_IN_ROOM' });
         ack?.(roomManager.addCustomPack(binding.roomCode, binding.playerId, payload));
+      }
+    );
+
+    socket.on(
+      'room:pack:remove',
+      (payload: { packId: string }, ack?: (res: unknown) => void) => {
+        const binding = roomManager.getSocketBinding(socket.id);
+        if (!binding) return ack?.({ ok: false, errorCode: 'NOT_IN_ROOM' });
+        ack?.(roomManager.removeCustomPack(binding.roomCode, binding.playerId, payload?.packId || ''));
       }
     );
 
