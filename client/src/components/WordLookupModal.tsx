@@ -11,6 +11,7 @@ interface WordLookupModalProps {
 
 export function WordLookupModal({ locale, inDiscord }: WordLookupModalProps) {
   const [word, setWord] = useState<string | null>(null);
+  const [context, setContext] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<WordLookupResult | null>(null);
   const [error, setError] = useState(false);
@@ -20,9 +21,10 @@ export function WordLookupModal({ locale, inDiscord }: WordLookupModalProps) {
 
   useEffect(() => {
     const handler = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ word?: string }>).detail;
+      const detail = (ev as CustomEvent<{ word?: string; context?: string }>).detail;
       if (detail?.word) {
         setWord(detail.word);
+        setContext(detail.context);
       }
     };
     window.addEventListener(WORD_LOOKUP_EVENT, handler);
@@ -49,7 +51,8 @@ export function WordLookupModal({ locale, inDiscord }: WordLookupModalProps) {
     setImgFailed(false);
 
     const prefix = getApiBasePrefix();
-    fetch(`${prefix}/api/lookup?q=${encodeURIComponent(word)}`)
+    const ctxParam = context ? `&ctx=${encodeURIComponent(context)}` : '';
+    fetch(`${prefix}/api/lookup?q=${encodeURIComponent(word)}${ctxParam}`)
       .then((res) => (res.ok ? (res.json() as Promise<WordLookupResult>) : Promise.reject()))
       .then((result) => {
         if (!cancelled) {
@@ -67,12 +70,13 @@ export function WordLookupModal({ locale, inDiscord }: WordLookupModalProps) {
     return () => {
       cancelled = true;
     };
-  }, [word]);
+  }, [word, context]);
 
   if (!word) return null;
 
   const isAr = locale === 'ar';
-  const googleUrl = data?.googleUrl || `https://www.google.com/search?q=${encodeURIComponent(word)}`;
+  const fullQuery = context ? `${word} ${context}` : word;
+  const googleUrl = data?.googleUrl || `https://www.google.com/search?q=${encodeURIComponent(fullQuery)}`;
   const prefix = getApiBasePrefix();
   const proxiedImg =
     data?.imageUrl && !imgFailed
@@ -135,6 +139,11 @@ export function WordLookupModal({ locale, inDiscord }: WordLookupModalProps) {
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-xl font-black truncate">{data?.title || word}</h3>
+                {context && (
+                  <span className="px-2 py-0.5 rounded-full bg-white/20 text-white border border-white/40 text-[11px] font-extrabold">
+                    {context}
+                  </span>
+                )}
                 {data?.translation?.title && (
                   <span className="px-2.5 py-0.5 rounded-full bg-quizyellow text-ink border-2 border-ink text-xs font-black">
                     {data.translation.title}

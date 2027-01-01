@@ -250,7 +250,12 @@ export function GameBoard({
                   <div className="flex items-center gap-2">
                     <span className="font-display font-black text-muted">#{h.roundNumber}</span>
                     <span className="font-black text-base">{h.secretWord}</span>
-                    <SearchWordButton word={h.secretWord} locale={locale} size="xs" />
+                    <SearchWordButton
+                      word={h.secretWord}
+                      context={h.secretCategory}
+                      locale={locale}
+                      size="xs"
+                    />
                     <span className="text-xs font-bold text-muted">
                       ({g?.avatarEmoji} {g?.name})
                     </span>
@@ -495,6 +500,7 @@ export function GameBoard({
                   {round.secretWord?.word && (
                     <SearchWordButton
                       word={round.secretWord.word}
+                      context={round.secretWord.category}
                       locale={locale}
                       size="md"
                       tone="on-purple"
@@ -703,7 +709,13 @@ export function GameBoard({
                     <span>{t.secretWordLabel}:</span>
                     <span className="text-white">{round.secretWord?.word}</span>
                     {round.secretWord?.word && (
-                      <SearchWordButton word={round.secretWord.word} locale={locale} size="xs" tone="on-purple" />
+                      <SearchWordButton
+                        word={round.secretWord.word}
+                        context={round.secretWord.category}
+                        locale={locale}
+                        size="xs"
+                        tone="on-purple"
+                      />
                     )}
                   </div>
                   <h2 className="text-xl font-black text-white">{t.reviewTitle}</h2>
@@ -762,7 +774,13 @@ export function GameBoard({
               {!isGuesser && round.secretWord && (
                 <p className="text-sm font-extrabold text-quizyellow flex items-center gap-1.5 flex-wrap">
                   <span>{t.secretWordLabel}: {round.secretWord.word}</span>
-                  <SearchWordButton word={round.secretWord.word} locale={locale} size="xs" tone="on-purple" />
+                  <SearchWordButton
+                    word={round.secretWord.word}
+                    context={round.secretWord.category}
+                    locale={locale}
+                    size="xs"
+                    tone="on-purple"
+                  />
                 </p>
               )}
             </div>
@@ -875,7 +893,13 @@ export function GameBoard({
                 <div className="flex items-center justify-center gap-2 mt-0.5">
                   <span className="text-3xl font-black">{round.secretWord?.word}</span>
                   {round.secretWord?.word && (
-                    <SearchWordButton word={round.secretWord.word} locale={locale} size="sm" tone="on-yellow" />
+                    <SearchWordButton
+                      word={round.secretWord.word}
+                      context={round.secretWord.category}
+                      locale={locale}
+                      size="sm"
+                      tone="on-yellow"
+                    />
                   )}
                 </div>
               </div>

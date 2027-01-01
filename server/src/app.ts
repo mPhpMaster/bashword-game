@@ -34,12 +34,13 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
   // In-app word lookup (Wikipedia + Dictionary + AR/EN translation) — works seamlessly inside Discord Activity CSP!
   app.get(['/api/lookup', '/.proxy/api/lookup'], async (req, res) => {
     const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const ctx = typeof req.query.ctx === 'string' ? req.query.ctx.trim() : '';
     if (!q || q.length > 64) {
       res.status(400).json({ error: 'INVALID_QUERY' });
       return;
     }
     try {
-      const data = await lookupWord(q);
+      const data = await lookupWord(q, ctx || undefined);
       res.setHeader('Cache-Control', 'public, max-age=3600');
       res.json(data);
     } catch {

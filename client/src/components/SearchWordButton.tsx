@@ -3,14 +3,20 @@ import { Locale } from '@bashword/shared';
 
 export const WORD_LOOKUP_EVENT = 'bashword:word-lookup';
 
-export function openWordLookup(word: string) {
+export function openWordLookup(word: string, context?: string) {
   const clean = word.trim();
   if (!clean) return;
-  window.dispatchEvent(new CustomEvent<{ word: string }>(WORD_LOOKUP_EVENT, { detail: { word: clean } }));
+  const cleanCtx = context?.trim() || undefined;
+  window.dispatchEvent(
+    new CustomEvent<{ word: string; context?: string }>(WORD_LOOKUP_EVENT, {
+      detail: { word: clean, context: cleanCtx },
+    })
+  );
 }
 
 interface SearchWordButtonProps {
   word: string;
+  context?: string;
   locale?: Locale;
   size?: 'xs' | 'sm' | 'md';
   tone?: 'on-purple' | 'on-light' | 'on-yellow';
@@ -18,6 +24,7 @@ interface SearchWordButtonProps {
 
 export function SearchWordButton({
   word,
+  context,
   locale = 'en',
   size = 'sm',
   tone = 'on-light',
@@ -42,13 +49,14 @@ export function SearchWordButton({
       ? 'bg-white text-ink border-2 border-ink hover:bg-[#F5F3FA]'
       : 'bg-white text-ink border-2 border-ink hover:bg-quizyellow';
 
+  const searchDisplay = context?.trim() ? `${clean} (${context.trim()})` : clean;
   const label =
-    locale === 'ar' ? `ابحث عن معنى "${clean}"` : `Look up "${clean}"`;
+    locale === 'ar' ? `ابحث عن "${searchDisplay}"` : `Look up "${searchDisplay}"`;
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
-    openWordLookup(clean);
+    openWordLookup(clean, context);
   };
 
   return (

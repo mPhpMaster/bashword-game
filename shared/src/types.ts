@@ -133,6 +133,7 @@ export interface RoundHistoryItem {
   guesserId: string;
   secretWord: string;
   secretLang: 'ar' | 'en';
+  secretCategory?: string;
   guessText?: string;
   outcome: RoundOutcome;
   validCluesCount: number;
@@ -242,6 +243,7 @@ export interface WordLookupDefinition {
 
 export interface WordLookupResult {
   query: string;
+  context?: string;
   detectedLang: 'ar' | 'en';
   title: string;
   phonetic?: string;

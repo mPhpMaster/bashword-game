@@ -1528,6 +1528,7 @@ export class RoomManager {
       guesserId: round.guesserId,
       secretWord: round.secretWord.word,
       secretLang: round.secretWord.lang,
+      secretCategory: round.secretWord.category,
       guessText,
       outcome,
       validCluesCount,

@@ -45,17 +45,71 @@ interface WikiSummaryResponse {
   content_urls?: { desktop?: { page?: string } };
 }
 
-async function fetchWikiSummary(
+async function fetchWikiSummaryByTitle(
   lang: 'ar' | 'en',
   title: string
 ): Promise<WikiSummaryResponse | null> {
   const encoded = encodeURIComponent(title.trim().replace(/\s+/g, '_'));
-  const direct = await fetchJson<WikiSummaryResponse>(
+  const res = await fetchJson<WikiSummaryResponse>(
     `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encoded}`
   );
-  if (direct && direct.extract && direct.type !== 'https://mediawiki.org/wiki/HyperSwitch/errors/not_found') {
-    return direct;
+  if (
+    res &&
+    res.extract &&
+    res.type !== 'https://mediawiki.org/wiki/HyperSwitch/errors/not_found'
+  ) {
+    return res;
   }
+  return null;
+}
+
+async function searchWikiContextual(
+  lang: 'ar' | 'en',
+  query: string,
+  context?: string
+): Promise<WikiSummaryResponse | null> {
+  interface WikiSearchRes {
+    query?: { search?: Array<{ title?: string }> };
+  }
+  const cleanCtx = (context || '').trim();
+
+  if (cleanCtx) {
+    const combined = `${query} ${cleanCtx}`;
+    const searchRes = await fetchJson<WikiSearchRes>(
+      `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(combined)}&srlimit=3&format=json`
+    );
+    const hits = searchRes?.query?.search?.map((s) => s.title).filter(Boolean) as
+      | string[]
+      | undefined;
+
+    if (hits && hits.length > 0) {
+      const qLower = query.toLowerCase();
+      // Prefer a contextual hit whose title actually includes the target word (e.g. "Cloud Strife" for "Cloud Final Fantasy")
+      const titleMatch = hits.find((t) => t.toLowerCase().includes(qLower));
+      if (titleMatch) {
+        const summary = await fetchWikiSummaryByTitle(lang, titleMatch);
+        if (summary && summary.type !== 'disambiguation') return summary;
+      }
+
+      // Check direct word summary; if direct summary is missing or disambiguation, use the #1 contextual hit
+      const direct = await fetchWikiSummaryByTitle(lang, query);
+      if (direct && direct.type !== 'disambiguation') {
+        return direct;
+      }
+      const firstContextual = await fetchWikiSummaryByTitle(lang, hits[0]);
+      if (firstContextual) return firstContextual;
+    }
+  }
+
+  return fetchWikiSummary(lang, query);
+}
+
+async function fetchWikiSummary(
+  lang: 'ar' | 'en',
+  title: string
+): Promise<WikiSummaryResponse | null> {
+  const direct = await fetchWikiSummaryByTitle(lang, title);
+  if (direct) return direct;
 
   // Fallback to Wikipedia opensearch for plurals, alternate spelling, or casing
   const searchRes = await fetchJson<[string, string[]]>(
@@ -64,11 +118,7 @@ async function fetchWikiSummary(
   const firstHit = Array.isArray(searchRes?.[1]) ? searchRes[1][0] : undefined;
   if (!firstHit) return null;
 
-  const hitEncoded = encodeURIComponent(firstHit.replace(/\s+/g, '_'));
-  const fallback = await fetchJson<WikiSummaryResponse>(
-    `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${hitEncoded}`
-  );
-  return fallback?.extract ? fallback : null;
+  return fetchWikiSummaryByTitle(lang, firstHit);
 }
 
 async function fetchWikiLangLink(
@@ -150,9 +200,10 @@ export function isAllowedWikimediaImageUrl(rawUrl: string): boolean {
   }
 }
 
-export async function lookupWord(rawQuery: string): Promise<WordLookupResult> {
+export async function lookupWord(rawQuery: string, rawContext?: string): Promise<WordLookupResult> {
   const query = rawQuery.trim().slice(0, 64);
-  const cacheKey = query.toLowerCase();
+  const context = (rawContext || '').trim().slice(0, 48) || undefined;
+  const cacheKey = `${query.toLowerCase()}|${(context || '').toLowerCase()}`;
   const cached = lookupCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.data;
@@ -160,10 +211,11 @@ export async function lookupWord(rawQuery: string): Promise<WordLookupResult> {
 
   const detectedLang: 'ar' | 'en' = isArabicText(query) ? 'ar' : 'en';
   const otherLang: 'ar' | 'en' = detectedLang === 'ar' ? 'en' : 'ar';
-  const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(query)}`;
+  const googleQuery = context ? `${query} ${context}` : query;
+  const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(googleQuery)}`;
 
   const [wiki, dict] = await Promise.all([
-    fetchWikiSummary(detectedLang, query),
+    searchWikiContextual(detectedLang, query, context),
     detectedLang === 'en' ? fetchEnglishDictionary(query) : Promise.resolve({ phonetic: undefined, definitions: [] }),
   ]);
 
@@ -186,6 +238,7 @@ export async function lookupWord(rawQuery: string): Promise<WordLookupResult> {
 
   const result: WordLookupResult = {
     query,
+    context,
     detectedLang,
     title: wiki?.title || query,
     phonetic: dict.phonetic,
