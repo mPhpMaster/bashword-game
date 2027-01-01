@@ -575,6 +575,11 @@ export function useBashwordSocket() {
 
   const nextRound = useCallback(() => emitAsync('round:next'), [emitAsync]);
 
+  const voteSkipWord = useCallback(() => {
+    sound.playPop();
+    return emitAsync('round:vote_skip_word');
+  }, [emitAsync]);
+
   const endGame = useCallback(() => emitAsync('game:end'), [emitAsync]);
 
   const returnToLobby = useCallback(() => emitAsync('game:return_lobby'), [emitAsync]);
@@ -613,6 +618,7 @@ export function useBashwordSocket() {
     passGuess,
     overrideAcceptGuess,
     nextRound,
+    voteSkipWord,
     endGame,
     returnToLobby,
     sendReaction,

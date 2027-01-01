@@ -50,6 +50,7 @@ interface GameBoardProps {
   onPassGuess: () => Promise<{ ok: boolean }>;
   onOverrideAccept: () => Promise<{ ok: boolean }>;
   onNextRound: () => Promise<{ ok: boolean }>;
+  onVoteSkipWord: () => Promise<{ ok: boolean }>;
   onEndGame: () => Promise<{ ok: boolean }>;
   onKickPlayer: (playerId: string) => Promise<{ ok: boolean }>;
   onTransferHost: (playerId: string) => Promise<{ ok: boolean }>;
@@ -70,6 +71,7 @@ export function GameBoard({
   onPassGuess,
   onOverrideAccept,
   onNextRound,
+  onVoteSkipWord,
   onEndGame,
   onKickPlayer,
   onTransferHost,
@@ -94,12 +96,12 @@ export function GameBoard({
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
   const [playersModalOpen, setPlayersModalOpen] = useState(false);
 
-  // Reset inputs when a new round, refill attempt, or clue slot count changes
+  // Reset inputs when a new round, secret word change, refill attempt, or clue slot count changes
   useEffect(() => {
     setClueInputs(Array(slotsCount).fill(''));
     setClueErrors(Array(slotsCount).fill(null));
     setGuessInput('');
-  }, [round?.roundNumber, round?.refillRound, round?.reclueUsed, slotsCount]);
+  }, [round?.roundNumber, round?.secretWord?.id, round?.refillRound, round?.reclueUsed, slotsCount]);
 
   const translateErr = (code?: string) => {
     if (!code) return null;
@@ -293,6 +295,10 @@ export function GameBoard({
   if (!round) return null;
 
   const activeGivers = room.players.filter((p) => p.connected && p.id !== round.guesserId);
+  const activeHumanGivers = activeGivers.filter((p) => !p.isBot);
+  const skipWordThreshold = Math.floor(Math.max(1, activeHumanGivers.length) / 2) + 1;
+  const skipWordVotes = round.skipWordVotes ?? [];
+  const hasVotedSkipWord = skipWordVotes.includes(room.youId);
   const disconnectedPlayers = room.players.filter((p) => !p.connected);
   const mySubmittedSlots = new Map(
     round.clues.filter((c) => c.playerId === room.youId).map((c) => [c.slotIndex, c.rawText])
@@ -510,6 +516,25 @@ export function GameBoard({
                       tone="on-purple"
                     />
                   )}
+                </div>
+                <div className="mt-3 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={onVoteSkipWord}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border-2 border-ink text-xs font-black shadow-card-sm transition-all hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none ${
+                      hasVotedSkipWord
+                        ? 'bg-quizyellow text-ink'
+                        : 'bg-white/95 text-ink hover:bg-quizyellow'
+                    }`}
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{hasVotedSkipWord ? t.votedChangeWord : t.changeWordBtn}</span>
+                    {skipWordThreshold > 1 && (
+                      <span className="px-1.5 py-0.2 rounded-full bg-quizpurple text-white text-[10px]">
+                        {skipWordVotes.length}/{skipWordThreshold}
+                      </span>
+                    )}
+                  </button>
                 </div>
               </motion.div>
 

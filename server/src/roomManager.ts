@@ -1220,6 +1220,7 @@ export class RoomManager {
       refillRound: 0,
       pendingRefillSlots: [],
       reviewReadyIds: [],
+      skipWordVotes: [],
       overrideAcceptedBy: [],
       pointsAwarded: 0,
       penaltyRoundsLost: 0,
@@ -1297,6 +1298,70 @@ export class RoomManager {
       this.emitUpdate(room);
     }
     return { ok: true };
+  }
+
+  toggleSkipWordVote(
+    roomCode: string,
+    playerId: string
+  ): { ok: boolean; changed?: boolean; errorCode?: string } {
+    const room = this.getRoom(roomCode);
+    if (!room || !room.currentRound) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
+    if (room.phase !== 'CLUE_SUBMISSION') return { ok: false, errorCode: 'WRONG_PHASE' };
+
+    const round = room.currentRound;
+    if (playerId === round.guesserId) return { ok: false, errorCode: 'GUESSER_FORBIDDEN' };
+
+    const humanGivers = this.getActiveClueGivers(room).filter((p) => !p.isBot);
+    if (!humanGivers.some((p) => p.id === playerId)) {
+      return { ok: false, errorCode: 'PLAYER_NOT_FOUND' };
+    }
+
+    if (!Array.isArray(round.skipWordVotes)) round.skipWordVotes = [];
+
+    if (round.skipWordVotes.includes(playerId)) {
+      round.skipWordVotes = round.skipWordVotes.filter((id) => id !== playerId);
+      this.emitUpdate(room);
+      return { ok: true, changed: false };
+    }
+
+    round.skipWordVotes.push(playerId);
+
+    // Count only votes from currently connected human clue-givers
+    const activeIds = new Set(humanGivers.map((p) => p.id));
+    round.skipWordVotes = round.skipWordVotes.filter((id) => activeIds.has(id));
+    const majorityThreshold = Math.floor(humanGivers.length / 2) + 1;
+
+    if (round.skipWordVotes.length >= majorityThreshold) {
+      const nextWord = this.drawSecretWord(room);
+      round.secretWord = nextWord;
+      round.clues = [];
+      round.previousBashedClues = [];
+      round.refillRound = 0;
+      round.pendingRefillSlots = [];
+      round.reviewReadyIds = [];
+      round.skipWordVotes = [];
+      round.reclueUsed = false;
+
+      this.scheduleTimer(room, room.settings.clueTimeSec, () => {
+        if (room.phase === 'CLUE_SUBMISSION') {
+          this.transitionToReview(room);
+        }
+      });
+
+      this.callbacks.onToast(room, {
+        type: 'info',
+        code: 'SECRET_WORD_CHANGED',
+        messageAr: 'صوّت أغلب اللاعبين على تغيير الكلمة السرية — كلمة جديدة الآن! 🔄',
+        messageEn: 'Majority voted to change the secret word — fresh word drawn! 🔄',
+      });
+
+      this.emitUpdate(room);
+      this.scheduleBotActions(room);
+      return { ok: true, changed: true };
+    }
+
+    this.emitUpdate(room);
+    return { ok: true, changed: false };
   }
 
   private checkAutoAdvanceFromClueSubmission(room: RoomRecord): boolean {

@@ -221,6 +221,7 @@ export function projectRoomState(
       invalidCount,
       validCount,
       reviewReadyIds: [...r.reviewReadyIds],
+      skipWordVotes: isGuesser ? [] : [...(r.skipWordVotes ?? [])],
       guessText: r.guessText,
       outcome: r.outcome,
       overrideAcceptedBy: [...r.overrideAcceptedBy],

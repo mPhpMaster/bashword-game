@@ -122,6 +122,7 @@ export interface RoundState {
   refillRound: number;
   pendingRefillSlots: RefillSlot[];
   reviewReadyIds: string[];
+  skipWordVotes: string[];
   guessText?: string;
   outcome?: RoundOutcome;
   overrideAcceptedBy: string[];
@@ -179,6 +180,7 @@ export interface ProjectedRoundState {
   invalidCount: number;
   validCount: number;
   reviewReadyIds: string[];
+  skipWordVotes: string[];
   guessText?: string;
   outcome?: RoundOutcome;
   overrideAcceptedBy: string[];

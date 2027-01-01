@@ -188,6 +188,7 @@ export function App() {
             onPassGuess={socket.passGuess}
             onOverrideAccept={socket.overrideAcceptGuess}
             onNextRound={socket.nextRound}
+            onVoteSkipWord={socket.voteSkipWord}
             onEndGame={socket.endGame}
             onKickPlayer={socket.kickPlayer}
             onTransferHost={socket.transferHost}

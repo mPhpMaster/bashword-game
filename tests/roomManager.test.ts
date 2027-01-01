@@ -596,4 +596,37 @@ describe('RoomManager State Machine & Anti-Cheat Projector', () => {
 
     mgr.destroy();
   });
+
+  it('changes the secret word when a majority of clue-givers vote to skip it', () => {
+    const mgr = createTestManager();
+    const { room, player: p1 } = mgr.createRoom({ socketId: 's1', playerName: 'Guesser', language: 'en' });
+    const j2 = mgr.joinRoom({ roomCode: room.code, socketId: 's2', playerName: 'G2' });
+    const j3 = mgr.joinRoom({ roomCode: room.code, socketId: 's3', playerName: 'G3' });
+    const j4 = mgr.joinRoom({ roomCode: room.code, socketId: 's4', playerName: 'G4' });
+    if (!j2.ok || !j3.ok || !j4.ok) throw new Error('join failed');
+
+    expect(mgr.startGame(room.code, p1.id).ok).toBe(true);
+    const originalWordId = room.currentRound!.secretWord.id;
+
+    // Guesser cannot vote to change the word
+    expect(mgr.toggleSkipWordVote(room.code, p1.id).errorCode).toBe('GUESSER_FORBIDDEN');
+
+    // G2 submits a clue then votes (1 of 3 clue-givers -> not yet majority)
+    expect(mgr.submitClue(room.code, j2.player.id, 'hint').ok).toBe(true);
+    const v1 = mgr.toggleSkipWordVote(room.code, j2.player.id);
+    expect(v1.ok).toBe(true);
+    expect(v1.changed).toBe(false);
+    expect(room.currentRound!.secretWord.id).toBe(originalWordId);
+    expect(room.currentRound!.skipWordVotes).toHaveLength(1);
+
+    // G3 also votes (2 of 3 clue-givers -> majority!) -> new secret word drawn & clues cleared!
+    const v2 = mgr.toggleSkipWordVote(room.code, j3.player.id);
+    expect(v2.ok).toBe(true);
+    expect(v2.changed).toBe(true);
+    expect(room.currentRound!.secretWord.id).not.toBe(originalWordId);
+    expect(room.currentRound!.clues).toHaveLength(0);
+    expect(room.currentRound!.skipWordVotes).toHaveLength(0);
+
+    mgr.destroy();
+  });
 });
