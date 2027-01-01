@@ -16,6 +16,7 @@ import {
 import { RoomRecord, ServerPlayer } from './roomTypes.js';
 import { buildWordPool, WordPackDefinition } from './wordPacks.js';
 import { BOT_PROFILES, decideBotGuess, pickBotClue } from './botBrain.js';
+import { deserializeRoom, RedisRoomStore, SerializedRoomRecord } from './redisStore.js';
 
 const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ROOM_TTL_MS = 30 * 60 * 1000; // 30 minutes of inactivity
@@ -42,20 +43,125 @@ export class RoomManager {
   private gcInterval: ReturnType<typeof setInterval> | null = null;
   private botDelayScale: number;
   private disconnectGraceMs: number;
+  private redisStore?: RedisRoomStore;
 
   constructor(
     callbacks: RoomEventCallbacks,
     enableGc = true,
     botDelayScale = 1,
-    disconnectGraceMs = DISCONNECT_GRACE_MS
+    disconnectGraceMs = DISCONNECT_GRACE_MS,
+    redisStore?: RedisRoomStore
   ) {
     this.callbacks = callbacks;
     this.botDelayScale = botDelayScale;
     this.disconnectGraceMs = disconnectGraceMs;
+    this.redisStore = redisStore;
+
+    if (this.redisStore) {
+      this.redisStore.onSync((msg) => {
+        if (msg.type === 'updated') {
+          this.applyRemoteSnapshot(msg.snapshot);
+        } else if (msg.type === 'deleted') {
+          this.applyRemoteDelete(msg.code, msg.discordInstanceId);
+        }
+      });
+    }
+
     if (enableGc) {
       this.gcInterval = setInterval(() => this.cleanupIdleRooms(), 5 * 60 * 1000);
       this.gcInterval.unref?.();
     }
+  }
+
+  private applyRemoteSnapshot(snapshot: SerializedRoomRecord): void {
+    const code = snapshot.code.toUpperCase();
+    const existing = this.rooms.get(code);
+    if (existing && existing.version >= snapshot.version) {
+      return;
+    }
+
+    const hydrated = deserializeRoom(snapshot);
+
+    if (existing) {
+      // Preserve local timers only if phase & deadline are unchanged; clear stale timers otherwise
+      const samePhaseAndDeadline =
+        existing.phase === hydrated.phase && existing.phaseEndsAt === hydrated.phaseEndsAt;
+      if (samePhaseAndDeadline) {
+        hydrated.timerHandle = existing.timerHandle;
+        hydrated.botTimers = existing.botTimers;
+      } else {
+        this.clearTimer(existing);
+      }
+
+      // Preserve local disconnect timers ONLY for players who are still offline
+      const existingById = new Map(existing.players.map((p) => [p.id, p]));
+      for (const p of hydrated.players) {
+        const old = existingById.get(p.id);
+        if (!old) continue;
+        if (!p.connected && old.disconnectTimerHandle) {
+          p.disconnectTimerHandle = old.disconnectTimerHandle;
+        } else if (p.connected && old.disconnectTimerHandle) {
+          clearTimeout(old.disconnectTimerHandle);
+          old.disconnectTimerHandle = null;
+        }
+      }
+      // Clear disconnect timers for any players removed remotely
+      const newIds = new Set(hydrated.players.map((p) => p.id));
+      for (const old of existing.players) {
+        if (!newIds.has(old.id) && old.disconnectTimerHandle) {
+          clearTimeout(old.disconnectTimerHandle);
+          old.disconnectTimerHandle = null;
+        }
+      }
+    }
+
+    this.rooms.set(code, hydrated);
+    if (hydrated.discordInstanceId) {
+      this.discordInstanceIndex.set(hydrated.discordInstanceId, code);
+    }
+  }
+
+  private applyRemoteDelete(code: string, discordInstanceId?: string): void {
+    const upper = code.toUpperCase();
+    const existing = this.rooms.get(upper);
+    if (existing) {
+      this.clearTimer(existing);
+      this.clearAllDisconnectTimers(existing);
+      if (existing.discordInstanceId) {
+        this.discordInstanceIndex.delete(existing.discordInstanceId);
+      }
+      this.rooms.delete(upper);
+    }
+    if (discordInstanceId) {
+      this.discordInstanceIndex.delete(discordInstanceId);
+    }
+  }
+
+  async ensureRoomLoaded(roomCode: string): Promise<RoomRecord | undefined> {
+    const code = roomCode.trim().toUpperCase();
+    if (!code) return undefined;
+    if (!this.redisStore) return this.rooms.get(code);
+    const snapshot = await this.redisStore.getRoom(code);
+    if (snapshot) {
+      this.applyRemoteSnapshot(snapshot);
+    }
+    return this.rooms.get(code);
+  }
+
+  async ensureDiscordRoomLoaded(instanceId: string): Promise<RoomRecord | undefined> {
+    const clean = instanceId.trim();
+    if (!clean) return undefined;
+    if (!this.redisStore) {
+      const code = this.discordInstanceIndex.get(clean);
+      return code ? this.rooms.get(code) : undefined;
+    }
+    const remoteCode = await this.redisStore.getRoomCodeByDiscordInstance(clean);
+    if (remoteCode) {
+      this.discordInstanceIndex.set(clean, remoteCode);
+      return this.ensureRoomLoaded(remoteCode);
+    }
+    const localCode = this.discordInstanceIndex.get(clean);
+    return localCode ? this.ensureRoomLoaded(localCode) : undefined;
   }
 
   destroy(): void {
@@ -251,6 +357,7 @@ export class RoomManager {
         this.discordInstanceIndex.delete(room.discordInstanceId);
       }
       this.rooms.delete(room.code);
+      void this.redisStore?.deleteRoom(room.code, room.discordInstanceId);
       return;
     }
 
@@ -305,6 +412,8 @@ export class RoomManager {
 
   private emitUpdate(room: RoomRecord): void {
     this.touch(room);
+    room.version = (room.version ?? 0) + 1;
+    void this.redisStore?.saveRoom(room);
     this.callbacks.onRoomUpdated(room);
   }
 
@@ -347,6 +456,7 @@ export class RoomManager {
 
     const room: RoomRecord = {
       code,
+      version: 0,
       phase: 'LOBBY',
       settings: {
         ...DEFAULT_ROOM_SETTINGS,
@@ -1782,6 +1892,7 @@ export class RoomManager {
           this.discordInstanceIndex.delete(room.discordInstanceId);
         }
         this.rooms.delete(code);
+        void this.redisStore?.deleteRoom(code, room.discordInstanceId);
       } else if (now - room.lastActivityAt > ROOM_TTL_MS) {
         this.clearTimer(room);
         this.clearAllDisconnectTimers(room);
@@ -1789,6 +1900,7 @@ export class RoomManager {
           this.discordInstanceIndex.delete(room.discordInstanceId);
         }
         this.rooms.delete(code);
+        void this.redisStore?.deleteRoom(code, room.discordInstanceId);
       }
     }
   }

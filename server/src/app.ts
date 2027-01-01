@@ -6,11 +6,13 @@ import crypto from 'node:crypto';
 import express from 'express';
 import cors from 'cors';
 import { Server } from 'socket.io';
+import { createAdapter } from '@socket.io/redis-adapter';
 import { FlagReason, PackLanguage, REACTION_EMOJIS, ReactionEvent, RoomSettings } from '@bashword/shared';
 import { RoomManager } from './roomManager.js';
 import { projectRoomState } from './projector.js';
 import { getPackSummaries } from './wordPacks.js';
 import { isAllowedWikimediaImageUrl, lookupWord } from './wordLookup.js';
+import { RedisRoomStore } from './redisStore.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -23,8 +25,11 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
   app.use(cors());
   app.use(express.json());
 
+  const redisUrl = (process.env.REDIS_URL || process.env.KV_URL || '').trim();
+  const redisStore = redisUrl ? new RedisRoomStore(redisUrl) : undefined;
+
   app.get(['/api/health', '/.proxy/api/health'], (_req, res) => {
-    res.json({ ok: true, app: 'bashword', now: Date.now() });
+    res.json({ ok: true, app: 'bashword', redis: Boolean(redisStore), now: Date.now() });
   });
 
   app.get(['/api/packs', '/.proxy/api/packs'], (_req, res) => {
@@ -164,26 +169,36 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
     transports: ['websocket', 'polling'],
   });
 
-  const roomManager = new RoomManager({
-    onRoomUpdated: (room) => {
-      for (const player of room.players) {
-        if (player.connected && player.socketId) {
-          const projected = projectRoomState(room, player.id);
-          io.to(player.socketId).emit('room:state', projected);
+  if (redisStore) {
+    io.adapter(createAdapter(redisStore.adapterPub, redisStore.adapterSub));
+  }
+
+  const roomManager = new RoomManager(
+    {
+      onRoomUpdated: (room) => {
+        for (const player of room.players) {
+          if (player.connected && player.socketId) {
+            const projected = projectRoomState(room, player.id);
+            io.to(player.socketId).emit('room:state', projected);
+          }
         }
-      }
-    },
-    onToast: (room, payload) => {
-      for (const player of room.players) {
-        if (player.connected && player.socketId) {
-          io.to(player.socketId).emit('toast:notice', payload);
+      },
+      onToast: (room, payload) => {
+        for (const player of room.players) {
+          if (player.connected && player.socketId) {
+            io.to(player.socketId).emit('toast:notice', payload);
+          }
         }
-      }
+      },
+      onPlayerKicked: (socketId, payload) => {
+        io.to(socketId).emit('room:kicked', payload);
+      },
     },
-    onPlayerKicked: (socketId, payload) => {
-      io.to(socketId).emit('room:kicked', payload);
-    },
-  });
+    true,
+    1,
+    undefined,
+    redisStore
+  );
 
   io.on('connection', (socket) => {
     socket.on(
@@ -209,7 +224,7 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
 
     socket.on(
       'room:join_or_create_discord',
-      (
+      async (
         payload: {
           instanceId: string;
           channelId?: string | null;
@@ -220,6 +235,9 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
         },
         ack?: (res: unknown) => void
       ) => {
+        if (payload?.instanceId) {
+          await roomManager.ensureDiscordRoomLoaded(payload.instanceId);
+        }
         const result = roomManager.joinOrCreateDiscordRoom({
           instanceId: payload?.instanceId || '',
           channelId: payload?.channelId,
@@ -276,7 +294,7 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
 
     socket.on(
       'room:join',
-      (
+      async (
         payload: {
           roomCode: string;
           playerName: string;
@@ -285,6 +303,9 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
         },
         ack?: (res: unknown) => void
       ) => {
+        if (payload?.roomCode) {
+          await roomManager.ensureRoomLoaded(payload.roomCode);
+        }
         const result = roomManager.joinRoom({
           roomCode: payload?.roomCode || '',
           socketId: socket.id,
@@ -337,7 +358,10 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
 
     socket.on(
       'room:check_session',
-      (payload: { roomCode: string; reconnectToken: string }, ack?: (res: unknown) => void) => {
+      async (payload: { roomCode: string; reconnectToken: string }, ack?: (res: unknown) => void) => {
+        if (payload?.roomCode) {
+          await roomManager.ensureRoomLoaded(payload.roomCode);
+        }
         ack?.(
           roomManager.checkSession(payload?.roomCode || '', payload?.reconnectToken || '')
         );
@@ -346,7 +370,10 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
 
     socket.on(
       'room:abandon_session',
-      (payload: { roomCode: string; reconnectToken: string }, ack?: (res: unknown) => void) => {
+      async (payload: { roomCode: string; reconnectToken: string }, ack?: (res: unknown) => void) => {
+        if (payload?.roomCode) {
+          await roomManager.ensureRoomLoaded(payload.roomCode);
+        }
         ack?.(
           roomManager.abandonSession(payload?.roomCode || '', payload?.reconnectToken || '')
         );
