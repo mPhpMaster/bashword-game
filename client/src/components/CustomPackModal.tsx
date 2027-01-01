@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Check, Copy, ExternalLink, Sparkles, X } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { Check, Copy, Download, ExternalLink, FileUp, Sparkles, X } from 'lucide-react';
 import { Locale } from '@bashword/shared';
 import { getT } from '../i18n';
 import { openExternalUrl } from '../lib/discord';
@@ -7,6 +7,7 @@ import {
   AI_PROVIDERS,
   AiProviderLink,
   buildAiPackPrompt,
+  exportPackAsTextFile,
   parseWordList,
   PersonalWordPack,
 } from '../lib/personalPacks';
@@ -47,6 +48,24 @@ export function CustomPackModal({
   const [aiNotice, setAiNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleImportTxtFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = typeof reader.result === 'string' ? reader.result : '';
+      if (!text.trim()) return;
+      setWordsText((prev) => (prev.trim() ? `${prev.trim()}\n${text.trim()}` : text.trim()));
+      if (!name.trim()) {
+        const base = file.name.replace(/\.txt$/i, '').slice(0, 30);
+        if (base) setName(base);
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+    e.target.value = '';
+  };
 
   const aiPrompt = useMemo(
     () => buildAiPackPrompt({ lang, topic: topic.trim() || name.trim(), count: wordCount }),
@@ -272,15 +291,47 @@ export function CustomPackModal({
 
           {/* Words Textarea */}
           <div>
-            <div className="flex items-center justify-between gap-2 mb-1">
+            <div className="flex items-center justify-between gap-2 mb-1 flex-wrap">
               <label className="text-xs font-extrabold">{t.customPackWords}</label>
-              <span
-                className={`text-[11px] font-black px-2 py-0.5 rounded-full border border-ink ${
-                  parsedWords.length >= 3 ? 'bg-mint text-ink' : 'bg-white text-muted'
-                }`}
-              >
-                {parsedWords.length} {t.wordsReadyCount}
-              </span>
+              <div className="flex items-center gap-1.5">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".txt,text/plain"
+                  onChange={handleImportTxtFile}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-ink/40 text-[11px] font-extrabold text-ink hover:bg-quizyellow"
+                >
+                  <FileUp className="w-3 h-3" />
+                  {t.importTxtBtn}
+                </button>
+                {parsedWords.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      exportPackAsTextFile({
+                        name: name.trim() || 'bashword-pack',
+                        words: parsedWords,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-ink/40 text-[11px] font-extrabold text-ink hover:bg-mint/40"
+                  >
+                    <Download className="w-3 h-3" />
+                    {t.exportPersonalPack}
+                  </button>
+                )}
+                <span
+                  className={`text-[11px] font-black px-2 py-0.5 rounded-full border border-ink ${
+                    parsedWords.length >= 3 ? 'bg-mint text-ink' : 'bg-white text-muted'
+                  }`}
+                >
+                  {parsedWords.length} {t.wordsReadyCount}
+                </span>
+              </div>
             </div>
             <textarea
               rows={5}

@@ -177,3 +177,26 @@ export function deletePersonalPack(ownerKey: string, packId: string): PersonalWo
   savePersonalPacks(ownerKey, next);
   return next;
 }
+
+export function exportPackAsTextFile(pack: { name: string; words: string[] }): boolean {
+  try {
+    const safeName =
+      pack.name
+        .trim()
+        .replace(/[\\/:*?"<>|]+/g, '_')
+        .slice(0, 40) || 'bashword-pack';
+    const content = pack.words.join('\n') + '\n';
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeName}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return true;
+  } catch {
+    return false;
+  }
+}

@@ -1,4 +1,5 @@
-import { Check, Pencil, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
+import { useState } from 'react';
+import { Check, Download, Pencil, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
 import { Locale, WordPackSummary } from '@bashword/shared';
 import { getT } from '../i18n';
 import { PersonalWordPack } from '../lib/personalPacks';
@@ -10,6 +11,7 @@ interface PersonalPacksPanelProps {
   youId: string;
   onCreateNew: () => void;
   onEdit: (pack: PersonalWordPack) => void;
+  onExport: (pack: PersonalWordPack) => void;
   onDelete: (pack: PersonalWordPack) => void;
   onToggleInRoom: (pack: PersonalWordPack, loadedRoomPackId?: string) => void;
 }
@@ -21,10 +23,19 @@ export function PersonalPacksPanel({
   youId,
   onCreateNew,
   onEdit,
+  onExport,
   onDelete,
   onToggleInRoom,
 }: PersonalPacksPanelProps) {
   const t = getT(locale);
+  const [exportedId, setExportedId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const handleExport = (pack: PersonalWordPack) => {
+    onExport(pack);
+    setExportedId(pack.id);
+    setTimeout(() => setExportedId((prev) => (prev === pack.id ? null : prev)), 1800);
+  };
 
   return (
     <div className="pt-3 border-t-2 border-ink/15 space-y-2.5">
@@ -62,11 +73,13 @@ export function PersonalPacksPanel({
             const loadedInRoom = roomPacks.find(
               (rp) => rp.ownerId === youId && rp.personalPackId === pack.id
             );
+            const isExported = exportedId === pack.id;
+            const isConfirmingDelete = confirmDeleteId === pack.id;
 
             return (
               <div
                 key={pack.id}
-                className={`p-3 rounded-2xl border-2 transition-all space-y-2 ${
+                className={`p-3 rounded-2xl border-2 transition-all space-y-2.5 ${
                   loadedInRoom
                     ? 'bg-mint/20 border-ink shadow-card-sm'
                     : 'bg-[#F5F3FA] border-ink/35'
@@ -80,24 +93,58 @@ export function PersonalPacksPanel({
                       {t.wordsReadyCount}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                </div>
+
+                {/* Owner actions: Edit / Export .txt / Delete */}
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => onEdit(pack)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-ink/40 text-[11px] font-extrabold text-ink hover:bg-quizyellow transition-colors"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    {t.editPersonalPack}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleExport(pack)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-ink/40 text-[11px] font-extrabold text-ink hover:bg-mint/40 transition-colors"
+                  >
+                    {isExported ? (
+                      <Check className="w-3 h-3 text-emerald-700" />
+                    ) : (
+                      <Download className="w-3 h-3" />
+                    )}
+                    {isExported ? t.exportedFeedback : t.exportPersonalPack}
+                  </button>
+                  {isConfirmingDelete ? (
                     <button
                       type="button"
-                      onClick={() => onEdit(pack)}
-                      title={t.editPersonalPack}
-                      className="p-1.5 rounded-lg bg-white border border-ink/30 text-ink hover:bg-quizyellow transition-colors"
+                      onClick={() => {
+                        setConfirmDeleteId(null);
+                        onDelete(pack);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-bash border border-ink text-[11px] font-black text-white"
                     >
-                      <Pencil className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3 h-3" />
+                      {t.confirmDeletePack}
                     </button>
+                  ) : (
                     <button
                       type="button"
-                      onClick={() => onDelete(pack)}
-                      title={t.deletePersonalPack}
-                      className="p-1.5 rounded-lg bg-white border border-ink/30 text-bash hover:bg-red-50 transition-colors"
+                      onClick={() => {
+                        setConfirmDeleteId(pack.id);
+                        setTimeout(
+                          () => setConfirmDeleteId((prev) => (prev === pack.id ? null : prev)),
+                          3500
+                        );
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-ink/40 text-[11px] font-extrabold text-bash hover:bg-red-50 transition-colors"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3 h-3" />
+                      {t.deletePersonalPack}
                     </button>
-                  </div>
+                  )}
                 </div>
 
                 <button

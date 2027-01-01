@@ -4,6 +4,8 @@ import {
   Check,
   Copy,
   Crown,
+  Download,
+  Pencil,
   Play,
   Settings,
   Trash2,
@@ -27,6 +29,7 @@ import { CustomPackModal } from '../components/CustomPackModal';
 import { PersonalPacksPanel } from '../components/PersonalPacksPanel';
 import {
   deletePersonalPack,
+  exportPackAsTextFile,
   loadPersonalPacks,
   PersonalWordPack,
   upsertPersonalPack,
@@ -562,6 +565,10 @@ export function LobbyScreen({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {room.availablePacks.map((pack) => {
                     const selected = room.settings.wordPackIds.includes(pack.id);
+                    const isOwner = Boolean(pack.isCustom && pack.ownerId === room.youId);
+                    const ownedPersonal = isOwner
+                      ? personalPacks.find((pp) => pp.id === pack.personalPackId)
+                      : undefined;
                     const canRemoveFromRoom = Boolean(
                       pack.isCustom && (isHost || pack.ownerId === room.youId)
                     );
@@ -596,16 +603,42 @@ export function LobbyScreen({
                             {locale === 'ar' ? pack.descriptionAr : pack.descriptionEn}
                           </p>
                         </button>
-                        {canRemoveFromRoom && (
-                          <button
-                            type="button"
-                            onClick={() => onRemovePack(pack.id)}
-                            title={t.deletePersonalPack}
-                            className="mt-2 inline-flex items-center gap-1 text-[10px] font-black text-bash hover:underline"
-                          >
-                            <X className="w-3 h-3" />
-                            {locale === 'ar' ? 'إزالة من الغرفة' : 'Remove from room'}
-                          </button>
+                        {(ownedPersonal || canRemoveFromRoom) && (
+                          <div className="mt-2 pt-1.5 border-t border-ink/15 flex items-center gap-2 flex-wrap">
+                            {ownedPersonal && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingPack(ownedPersonal);
+                                    setShowCustomModal(true);
+                                  }}
+                                  className="inline-flex items-center gap-1 text-[10px] font-black text-ink hover:underline"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                  {t.editPersonalPack}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => exportPackAsTextFile(ownedPersonal)}
+                                  className="inline-flex items-center gap-1 text-[10px] font-black text-quizpurple hover:underline"
+                                >
+                                  <Download className="w-3 h-3" />
+                                  {t.exportPersonalPack}
+                                </button>
+                              </>
+                            )}
+                            {canRemoveFromRoom && (
+                              <button
+                                type="button"
+                                onClick={() => onRemovePack(pack.id)}
+                                className="inline-flex items-center gap-1 text-[10px] font-black text-bash hover:underline"
+                              >
+                                <X className="w-3 h-3" />
+                                {locale === 'ar' ? 'إزالة من الغرفة' : 'Remove from room'}
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
                     );
@@ -627,6 +660,7 @@ export function LobbyScreen({
                   setEditingPack(pack);
                   setShowCustomModal(true);
                 }}
+                onExport={(pack) => exportPackAsTextFile(pack)}
                 onDelete={handleDeletePersonalPack}
                 onToggleInRoom={handleTogglePersonalPackInRoom}
               />
