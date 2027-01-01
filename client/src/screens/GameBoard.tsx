@@ -310,7 +310,7 @@ export function GameBoard({
     Boolean(round.guessText && round.secretWord && isGuessCloseMatch(round.guessText, round.secretWord));
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-3 space-y-3.5">
+    <div className="max-w-4xl mx-auto px-3 sm:px-4 pt-3 pb-20 md:pb-6 space-y-3.5">
       {/* Top HUD Bar */}
       <div className="bw-card p-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -488,8 +488,8 @@ export function GameBoard({
                   {t.secretWordLabel}
                   {round.secretWord?.category ? ` • ${round.secretWord.category}` : ''}
                 </div>
-                <div className="flex items-center justify-center gap-3 py-0.5">
-                  <span className="text-3xl sm:text-5xl font-black tracking-tight text-white">
+                <div className="flex items-center justify-center gap-2.5 sm:gap-3 py-0.5 flex-wrap">
+                  <span className="text-3xl sm:text-5xl font-black tracking-tight text-white break-words">
                     {round.secretWord?.word}
                   </span>
                   {round.secretWord?.word && (

@@ -171,26 +171,26 @@ export function LobbyScreen({
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-6 space-y-6">
+    <div className="max-w-5xl mx-auto px-3 sm:px-4 py-4 sm:py-6 space-y-4 sm:space-y-6">
       {/* Room Header Banner — Signature Purple Quiz Card */}
-      <div className="bw-purple-card p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="px-5 py-2 rounded-2xl bg-quizyellow text-ink border-2 border-ink shadow-card-sm text-center">
+      <div className="bw-purple-card p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-3.5 sm:gap-4">
+        <div className="flex items-center gap-3 sm:gap-4 w-full sm:w-auto justify-center sm:justify-start">
+          <div className="px-4 sm:px-5 py-2 rounded-2xl bg-quizyellow text-ink border-2 border-ink shadow-card-sm text-center shrink-0">
             <div className="text-[10px] font-black uppercase opacity-80">{t.roomCode}</div>
-            <div className="font-display text-3xl font-black tracking-widest" dir="ltr">
+            <div className="font-display text-2xl sm:text-3xl font-black tracking-widest" dir="ltr">
               {room.code}
             </div>
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-xl font-black text-white">{t.lobbyTitle}</h1>
+              <h1 className="text-lg sm:text-xl font-black text-white">{t.lobbyTitle}</h1>
               {inDiscord && (
                 <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-mint text-ink border-2 border-ink">
                   🎮 {t.discordBadge}
                 </span>
               )}
             </div>
-            <p className="text-sm text-white/85 font-bold">
+            <p className="text-xs sm:text-sm text-white/85 font-bold">
               {connectedCount} / 12 {t.players}
               {inDiscord && discordParticipantsCount > 0
                 ? ` • ${discordParticipantsCount} ${t.discordVoiceCount}`
@@ -199,20 +199,20 @@ export function LobbyScreen({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap justify-center">
+        <div className="flex items-center gap-2 w-full sm:w-auto justify-center sm:justify-end">
           {inDiscord && onOpenDiscordInvite ? (
-            <button type="button" onClick={onOpenDiscordInvite} className="bw-btn-amber text-sm">
+            <button type="button" onClick={onOpenDiscordInvite} className="bw-btn-amber text-xs sm:text-sm flex-1 sm:flex-none">
               <Users className="w-4 h-4" />
               {t.discordInvite}
             </button>
           ) : (
-            <button type="button" onClick={handleCopyInvite} className="bw-btn-amber text-sm">
+            <button type="button" onClick={handleCopyInvite} className="bw-btn-amber text-xs sm:text-sm flex-1 sm:flex-none">
               {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
               {copied ? t.copied : t.copyInvite}
             </button>
           )}
           {!inDiscord && (
-            <button type="button" onClick={onLeaveRoom} className="bw-btn-ghost text-sm">
+            <button type="button" onClick={onLeaveRoom} className="bw-btn-ghost text-xs sm:text-sm flex-1 sm:flex-none">
               <LogOut className="w-4 h-4" />
               {t.leaveRoom}
             </button>
@@ -347,9 +347,9 @@ export function LobbyScreen({
             </h2>
 
             {/* Language & Mode */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-xs font-extrabold text-stone-600 mb-1.5">
+                <label className="block text-xs font-extrabold text-muted mb-1.5">
                   {t.packLanguage}
                 </label>
                 <div className="grid grid-cols-3 gap-1.5">
@@ -359,7 +359,7 @@ export function LobbyScreen({
                       type="button"
                       disabled={!isHost}
                       onClick={() => onUpdateSettings({ language: lang })}
-                      className={`py-2 px-2 rounded-xl border-2 text-xs font-extrabold transition-all ${
+                      className={`min-h-[40px] py-2 px-2 rounded-xl border-2 text-xs font-extrabold transition-all flex items-center justify-center text-center whitespace-nowrap ${
                         room.settings.language === lang
                           ? 'bg-quizpurple text-white border-ink shadow-card-sm'
                           : 'bg-[#F5F3FA] border-ink/25 text-ink hover:border-ink'
@@ -382,7 +382,7 @@ export function LobbyScreen({
                       type="button"
                       disabled={!isHost}
                       onClick={() => onUpdateSettings({ mode })}
-                      className={`py-2 px-2 rounded-xl border-2 text-xs font-extrabold transition-all ${
+                      className={`min-h-[40px] py-2 px-2 rounded-xl border-2 text-xs font-extrabold transition-all flex items-center justify-center text-center whitespace-nowrap ${
                         room.settings.mode === mode
                           ? 'bg-quizyellow text-ink border-ink shadow-card-sm'
                           : 'bg-[#F5F3FA] border-ink/25 text-ink hover:border-ink'
@@ -399,18 +399,18 @@ export function LobbyScreen({
               </div>
             </div>
 
-            {/* Numeric Sliders/Selects */}
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            {/* Numeric Sliders/Selects — clean 2-col mobile / 3-col desktop grid with aligned selects */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               {room.settings.mode === 'endless' ? (
-                <div className="p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/70">
-                  <label className="block text-[11px] font-extrabold text-muted mb-1">
+                <div className="p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/60 flex flex-col justify-between gap-2">
+                  <label className="block text-xs font-extrabold text-muted leading-tight">
                     {t.livesCount}
                   </label>
                   <select
                     disabled={!isHost}
                     value={room.settings.maxLives}
                     onChange={(e) => onUpdateSettings({ maxLives: Number(e.target.value) })}
-                    className="w-full bg-white border-2 border-ink rounded-xl px-2 py-1 text-sm font-black"
+                    className="w-full bg-white border-2 border-ink rounded-xl px-2.5 py-1.5 text-sm font-black"
                   >
                     {[1, 2, 3, 5, 7].map((n) => (
                       <option key={n} value={n}>
@@ -420,15 +420,15 @@ export function LobbyScreen({
                   </select>
                 </div>
               ) : (
-                <div className="p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/70">
-                  <label className="block text-[11px] font-extrabold text-muted mb-1">
+                <div className="p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/60 flex flex-col justify-between gap-2">
+                  <label className="block text-xs font-extrabold text-muted leading-tight">
                     {t.roundsCount}
                   </label>
                   <select
                     disabled={!isHost}
                     value={room.settings.totalRounds}
                     onChange={(e) => onUpdateSettings({ totalRounds: Number(e.target.value) })}
-                    className="w-full bg-white border-2 border-ink rounded-xl px-2 py-1 text-sm font-black"
+                    className="w-full bg-white border-2 border-ink rounded-xl px-2.5 py-1.5 text-sm font-black"
                   >
                     {[5, 8, 10, 13, 15, 20].map((n) => (
                       <option key={n} value={n}>
@@ -439,15 +439,15 @@ export function LobbyScreen({
                 </div>
               )}
 
-              <div className="p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/70">
-                <label className="block text-[11px] font-extrabold text-muted mb-1">
+              <div className="p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/60 flex flex-col justify-between gap-2">
+                <label className="block text-xs font-extrabold text-muted leading-tight">
                   {t.cluesPerPlayerLabel}
                 </label>
                 <select
                   disabled={!isHost}
                   value={room.settings.cluesPerPlayer ?? 0}
                   onChange={(e) => onUpdateSettings({ cluesPerPlayer: Number(e.target.value) })}
-                  className="w-full bg-white border-2 border-ink rounded-xl px-2 py-1 text-sm font-black"
+                  className="w-full bg-white border-2 border-ink rounded-xl px-2.5 py-1.5 text-sm font-black"
                 >
                   <option value={0}>{t.cluesAutoOption}</option>
                   {[1, 2, 3, 4, 5].map((n) => (
@@ -458,15 +458,15 @@ export function LobbyScreen({
                 </select>
               </div>
 
-              <div className="p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/70">
-                <label className="block text-[11px] font-extrabold text-muted mb-1">
+              <div className="p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/60 flex flex-col justify-between gap-2">
+                <label className="block text-xs font-extrabold text-muted leading-tight">
                   {t.clueTimer}
                 </label>
                 <select
                   disabled={!isHost}
                   value={room.settings.clueTimeSec}
                   onChange={(e) => onUpdateSettings({ clueTimeSec: Number(e.target.value) })}
-                  className="w-full bg-white border-2 border-ink rounded-xl px-2 py-1 text-sm font-black"
+                  className="w-full bg-white border-2 border-ink rounded-xl px-2.5 py-1.5 text-sm font-black"
                 >
                   {[0, 20, 30, 45, 60, 90].map((s) => (
                     <option key={s} value={s}>
@@ -476,15 +476,15 @@ export function LobbyScreen({
                 </select>
               </div>
 
-              <div className="p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/70">
-                <label className="block text-[11px] font-extrabold text-muted mb-1">
+              <div className="p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/60 flex flex-col justify-between gap-2">
+                <label className="block text-xs font-extrabold text-muted leading-tight">
                   {t.reviewTimer}
                 </label>
                 <select
                   disabled={!isHost}
                   value={room.settings.reviewTimeSec}
                   onChange={(e) => onUpdateSettings({ reviewTimeSec: Number(e.target.value) })}
-                  className="w-full bg-white border-2 border-ink rounded-xl px-2 py-1 text-sm font-black"
+                  className="w-full bg-white border-2 border-ink rounded-xl px-2.5 py-1.5 text-sm font-black"
                 >
                   {[0, 15, 25, 40].map((s) => (
                     <option key={s} value={s}>
@@ -494,15 +494,15 @@ export function LobbyScreen({
                 </select>
               </div>
 
-              <div className="p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/70">
-                <label className="block text-[11px] font-extrabold text-muted mb-1">
+              <div className="p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/60 flex flex-col justify-between gap-2 col-span-2 sm:col-span-1">
+                <label className="block text-xs font-extrabold text-muted leading-tight">
                   {t.guessTimer}
                 </label>
                 <select
                   disabled={!isHost}
                   value={room.settings.guessTimeSec}
                   onChange={(e) => onUpdateSettings({ guessTimeSec: Number(e.target.value) })}
-                  className="w-full bg-white border-2 border-ink rounded-xl px-2 py-1 text-sm font-black"
+                  className="w-full bg-white border-2 border-ink rounded-xl px-2.5 py-1.5 text-sm font-black"
                 >
                   {[0, 20, 45, 60, 90].map((s) => (
                     <option key={s} value={s}>
@@ -516,7 +516,7 @@ export function LobbyScreen({
             {/* Switches */}
             <div className="space-y-2.5">
               <label className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/40 cursor-pointer">
-                <span className="text-xs sm:text-sm font-bold">{t.replaceBashedToggle}</span>
+                <span className="text-xs sm:text-sm font-bold leading-snug">{t.replaceBashedToggle}</span>
                 <input
                   type="checkbox"
                   disabled={!isHost}
@@ -524,32 +524,34 @@ export function LobbyScreen({
                   onChange={(e) =>
                     onUpdateSettings({ replaceBashedClues: e.target.checked })
                   }
-                  className="w-5 h-5 accent-quizpurple"
+                  className="w-5 h-5 shrink-0 accent-quizpurple"
                 />
               </label>
 
-              <label className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/40 cursor-pointer">
-                <span className="text-xs sm:text-sm font-bold">{t.duoCluesToggle}</span>
-                <input
-                  type="checkbox"
-                  disabled={!isHost}
-                  checked={room.settings.allowTwoCluesForThreePlayers}
-                  onChange={(e) =>
-                    onUpdateSettings({ allowTwoCluesForThreePlayers: e.target.checked })
-                  }
-                  className="w-5 h-5 accent-quizpurple"
-                />
-              </label>
+              {(room.settings.cluesPerPlayer ?? 0) === 0 && (
+                <label className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/40 cursor-pointer">
+                  <span className="text-xs sm:text-sm font-bold leading-snug">{t.duoCluesToggle}</span>
+                  <input
+                    type="checkbox"
+                    disabled={!isHost}
+                    checked={room.settings.allowTwoCluesForThreePlayers}
+                    onChange={(e) =>
+                      onUpdateSettings({ allowTwoCluesForThreePlayers: e.target.checked })
+                    }
+                    className="w-5 h-5 shrink-0 accent-quizpurple"
+                  />
+                </label>
+              )}
 
               {room.settings.mode !== 'endless' && (
                 <label className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/40 cursor-pointer">
-                  <span className="text-xs sm:text-sm font-bold">{t.wrongPenaltyToggle}</span>
+                  <span className="text-xs sm:text-sm font-bold leading-snug">{t.wrongPenaltyToggle}</span>
                   <input
                     type="checkbox"
                     disabled={!isHost}
                     checked={room.settings.wrongGuessPenalty}
                     onChange={(e) => onUpdateSettings({ wrongGuessPenalty: e.target.checked })}
-                    className="w-5 h-5 accent-bash"
+                    className="w-5 h-5 shrink-0 accent-bash"
                   />
                 </label>
               )}
@@ -562,7 +564,7 @@ export function LobbyScreen({
                   onChange={(e) =>
                     onUpdateSettings({ allBashedBehavior: e.target.value as AllBashedBehavior })
                   }
-                  className="bg-white border-2 border-ink rounded-xl px-3 py-1 text-xs font-extrabold"
+                  className="w-full sm:w-auto bg-white border-2 border-ink rounded-xl px-3 py-1.5 text-xs font-extrabold"
                 >
                   <option value="free_pass">{t.allBashedFreePass}</option>
                   <option value="reclue">{t.allBashedReclue}</option>
