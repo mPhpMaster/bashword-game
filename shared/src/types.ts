@@ -57,6 +57,7 @@ export interface RoomSettings {
   reviewTimeSec: number; // 0 = no timer
   guessTimeSec: number; // 0 = no timer
   wordPackIds: string[];
+  cluesPerPlayer: number; // 0 = auto (2 for 2-3 players, 1 for 4+), or explicit 1..5
   allowTwoCluesForThreePlayers: boolean;
   replaceBashedClues: boolean;
   maxBashRefills: number;
@@ -267,6 +268,7 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   reviewTimeSec: 25,
   guessTimeSec: 60,
   wordPackIds: ['en-classic', 'en-pop'],
+  cluesPerPlayer: 0,
   allowTwoCluesForThreePlayers: true,
   replaceBashedClues: true,
   maxBashRefills: 2,

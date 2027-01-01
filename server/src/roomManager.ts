@@ -836,6 +836,7 @@ export class RoomManager {
     merged.reviewTimeSec = Math.min(90, Math.max(0, Math.floor(merged.reviewTimeSec ?? 25)));
     merged.guessTimeSec = Math.min(180, Math.max(0, Math.floor(merged.guessTimeSec ?? 60)));
     merged.maxBashRefills = Math.min(5, Math.max(1, Math.floor(merged.maxBashRefills ?? 2)));
+    merged.cluesPerPlayer = Math.min(5, Math.max(0, Math.floor(merged.cluesPerPlayer ?? 0)));
 
     // Apply blitz defaults when switching to blitz mode
     if (patch.mode === 'blitz' && room.settings.mode !== 'blitz') {
@@ -1062,7 +1063,11 @@ export class RoomManager {
     const secretWord = this.drawSecretWord(room);
     const clueGiversCount = activePlayers.length - 1;
     const cluesPerGiver =
-      clueGiversCount <= 2 && room.settings.allowTwoCluesForThreePlayers ? 2 : 1;
+      room.settings.cluesPerPlayer > 0
+        ? room.settings.cluesPerPlayer
+        : clueGiversCount <= 2 && room.settings.allowTwoCluesForThreePlayers
+        ? 2
+        : 1;
 
     room.currentRound = {
       roundNumber: room.roundNumber,

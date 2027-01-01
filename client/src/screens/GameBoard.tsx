@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
@@ -83,19 +83,21 @@ export function GameBoard({
   const guesser = round ? room.players.find((p) => p.id === round.guesserId) : undefined;
   const playerMap = new Map(room.players.map((p) => [p.id, p]));
 
-  const [clueInputs, setClueInputs] = useState<string[]>(['', '']);
-  const [clueErrors, setClueErrors] = useState<(string | null)[]>([null, null]);
+  const slotsCount = Math.max(1, round?.cluesPerGiver ?? 1);
+  const [clueInputs, setClueInputs] = useState<string[]>(() => Array(slotsCount).fill(''));
+  const [clueErrors, setClueErrors] = useState<(string | null)[]>(() => Array(slotsCount).fill(null));
+  const clueInputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const [guessInput, setGuessInput] = useState('');
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
   const [playersModalOpen, setPlayersModalOpen] = useState(false);
 
-  // Reset inputs when a new round or refill attempt starts
+  // Reset inputs when a new round, refill attempt, or clue slot count changes
   useEffect(() => {
-    setClueInputs(['', '']);
-    setClueErrors([null, null]);
+    setClueInputs(Array(slotsCount).fill(''));
+    setClueErrors(Array(slotsCount).fill(null));
     setGuessInput('');
-  }, [round?.roundNumber, round?.refillRound, round?.reclueUsed]);
+  }, [round?.roundNumber, round?.refillRound, round?.reclueUsed, slotsCount]);
 
   const translateErr = (code?: string) => {
     if (!code) return null;
@@ -110,6 +112,24 @@ export function GameBoard({
       next[slotIdx] = res.ok ? null : translateErr(res.errorCode);
       return next;
     });
+
+    // If accepted, automatically jump focus to the next editable clue input!
+    if (res.ok && round) {
+      const isRefill = round.pendingRefillSlots.length > 0;
+      const pendingSet = new Set(
+        round.pendingRefillSlots
+          .filter((s) => s.playerId === room.youId)
+          .map((s) => s.slotIndex)
+      );
+      for (let i = slotIdx + 1; i < round.cluesPerGiver; i++) {
+        if (isRefill && !pendingSet.has(i)) continue;
+        const target = clueInputRefs.current[i];
+        if (target) {
+          requestAnimationFrame(() => target.focus());
+          break;
+        }
+      }
+    }
   };
 
   const handleGuessSubmit = async (e: React.FormEvent) => {
@@ -556,7 +576,9 @@ export function GameBoard({
                     </div>
                   ) : (
                     <h3 className="text-base sm:text-lg font-black">
-                      {round.cluesPerGiver > 1 ? t.writeTwoCluesPrompt : t.writeCluePrompt}
+                      {round.cluesPerGiver > 1
+                        ? `${t.writeTwoCluesPrompt} (${round.cluesPerGiver})`
+                        : t.writeCluePrompt}
                     </h3>
                   )}
 
@@ -593,6 +615,9 @@ export function GameBoard({
                           )}
                           <div className="flex flex-col sm:flex-row gap-2.5">
                             <input
+                              ref={(el) => {
+                                clueInputRefs.current[slotIdx] = el;
+                              }}
                               type="text"
                               value={clueInputs[slotIdx] ?? ''}
                               onChange={(e) => {

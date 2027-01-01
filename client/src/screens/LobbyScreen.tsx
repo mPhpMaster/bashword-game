@@ -400,7 +400,7 @@ export function LobbyScreen({
             </div>
 
             {/* Numeric Sliders/Selects */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
               {room.settings.mode === 'endless' ? (
                 <div className="p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/70">
                   <label className="block text-[11px] font-extrabold text-muted mb-1">
@@ -438,6 +438,25 @@ export function LobbyScreen({
                   </select>
                 </div>
               )}
+
+              <div className="p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/70">
+                <label className="block text-[11px] font-extrabold text-muted mb-1">
+                  {t.cluesPerPlayerLabel}
+                </label>
+                <select
+                  disabled={!isHost}
+                  value={room.settings.cluesPerPlayer ?? 0}
+                  onChange={(e) => onUpdateSettings({ cluesPerPlayer: Number(e.target.value) })}
+                  className="w-full bg-white border-2 border-ink rounded-xl px-2 py-1 text-sm font-black"
+                >
+                  <option value={0}>{t.cluesAutoOption}</option>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
               <div className="p-3 rounded-2xl bg-[#F5F3FA] border-2 border-ink/70">
                 <label className="block text-[11px] font-extrabold text-muted mb-1">
