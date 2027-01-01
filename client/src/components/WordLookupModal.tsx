@@ -12,6 +12,7 @@ interface WordLookupModalProps {
 export function WordLookupModal({ locale, inDiscord }: WordLookupModalProps) {
   const [word, setWord] = useState<string | null>(null);
   const [context, setContext] = useState<string | undefined>(undefined);
+  const [useContextSearch, setUseContextSearch] = useState(false);
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<WordLookupResult | null>(null);
   const [error, setError] = useState(false);
@@ -21,10 +22,11 @@ export function WordLookupModal({ locale, inDiscord }: WordLookupModalProps) {
 
   useEffect(() => {
     const handler = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ word?: string; context?: string }>).detail;
+      const detail = (ev as CustomEvent<{ word?: string; context?: string; preferContext?: boolean }>).detail;
       if (detail?.word) {
         setWord(detail.word);
         setContext(detail.context);
+        setUseContextSearch(Boolean(detail.preferContext && detail.context));
       }
     };
     window.addEventListener(WORD_LOOKUP_EVENT, handler);
@@ -52,7 +54,8 @@ export function WordLookupModal({ locale, inDiscord }: WordLookupModalProps) {
 
     const prefix = getApiBasePrefix();
     const ctxParam = context ? `&ctx=${encodeURIComponent(context)}` : '';
-    fetch(`${prefix}/api/lookup?q=${encodeURIComponent(word)}${ctxParam}`)
+    const strictParam = useContextSearch ? '&strict=1' : '';
+    fetch(`${prefix}/api/lookup?q=${encodeURIComponent(word)}${ctxParam}${strictParam}`)
       .then((res) => (res.ok ? (res.json() as Promise<WordLookupResult>) : Promise.reject()))
       .then((result) => {
         if (!cancelled) {
@@ -70,12 +73,12 @@ export function WordLookupModal({ locale, inDiscord }: WordLookupModalProps) {
     return () => {
       cancelled = true;
     };
-  }, [word, context]);
+  }, [word, context, useContextSearch]);
 
   if (!word) return null;
 
   const isAr = locale === 'ar';
-  const fullQuery = context ? `${word} ${context}` : word;
+  const fullQuery = context && useContextSearch ? `${word} ${context}` : word;
   const googleUrl = data?.googleUrl || `https://www.google.com/search?q=${encodeURIComponent(fullQuery)}`;
   const prefix = getApiBasePrefix();
   const proxiedImg =
@@ -168,6 +171,34 @@ export function WordLookupModal({ locale, inDiscord }: WordLookupModalProps) {
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {/* Optional 1-click toggle between exact word vs word + pack/category */}
+        {context && (
+          <div className="px-5 py-2 bg-[#F5F3FA] border-b border-ink/20 flex items-center gap-1.5 flex-wrap text-[11px] font-extrabold">
+            <button
+              type="button"
+              onClick={() => setUseContextSearch(false)}
+              className={`px-2.5 py-1 rounded-full border transition-all ${
+                !useContextSearch
+                  ? 'bg-quizpurple text-white border-ink'
+                  : 'bg-white text-ink border-ink/30 hover:border-ink'
+              }`}
+            >
+              {word}
+            </button>
+            <button
+              type="button"
+              onClick={() => setUseContextSearch(true)}
+              className={`px-2.5 py-1 rounded-full border transition-all ${
+                useContextSearch
+                  ? 'bg-quizpurple text-white border-ink'
+                  : 'bg-white text-ink border-ink/30 hover:border-ink'
+              }`}
+            >
+              {word} + {context}
+            </button>
+          </div>
+        )}
 
         {/* Body */}
         <div className="p-5 overflow-y-auto space-y-4">

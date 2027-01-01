@@ -252,7 +252,8 @@ export function GameBoard({
                     <span className="font-black text-base">{h.secretWord}</span>
                     <SearchWordButton
                       word={h.secretWord}
-                      context={h.secretCategory}
+                      context={h.secretPackName || h.secretCategory}
+                      preferContext={Boolean(h.secretPackName)}
                       locale={locale}
                       size="xs"
                     />
@@ -500,7 +501,8 @@ export function GameBoard({
                   {round.secretWord?.word && (
                     <SearchWordButton
                       word={round.secretWord.word}
-                      context={round.secretWord.category}
+                      context={round.secretWord.packName || round.secretWord.category}
+                      preferContext={Boolean(round.secretWord.packName)}
                       locale={locale}
                       size="md"
                       tone="on-purple"
@@ -711,7 +713,8 @@ export function GameBoard({
                     {round.secretWord?.word && (
                       <SearchWordButton
                         word={round.secretWord.word}
-                        context={round.secretWord.category}
+                        context={round.secretWord.packName || round.secretWord.category}
+                        preferContext={Boolean(round.secretWord.packName)}
                         locale={locale}
                         size="xs"
                         tone="on-purple"
@@ -776,7 +779,8 @@ export function GameBoard({
                   <span>{t.secretWordLabel}: {round.secretWord.word}</span>
                   <SearchWordButton
                     word={round.secretWord.word}
-                    context={round.secretWord.category}
+                    context={round.secretWord.packName || round.secretWord.category}
+                    preferContext={Boolean(round.secretWord.packName)}
                     locale={locale}
                     size="xs"
                     tone="on-purple"
@@ -895,7 +899,8 @@ export function GameBoard({
                   {round.secretWord?.word && (
                     <SearchWordButton
                       word={round.secretWord.word}
-                      context={round.secretWord.category}
+                      context={round.secretWord.packName || round.secretWord.category}
+                      preferContext={Boolean(round.secretWord.packName)}
                       locale={locale}
                       size="sm"
                       tone="on-yellow"

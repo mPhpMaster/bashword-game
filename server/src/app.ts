@@ -35,12 +35,13 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
   app.get(['/api/lookup', '/.proxy/api/lookup'], async (req, res) => {
     const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
     const ctx = typeof req.query.ctx === 'string' ? req.query.ctx.trim() : '';
+    const strictCtx = req.query.strict === '1';
     if (!q || q.length > 64) {
       res.status(400).json({ error: 'INVALID_QUERY' });
       return;
     }
     try {
-      const data = await lookupWord(q, ctx || undefined);
+      const data = await lookupWord(q, ctx || undefined, strictCtx);
       res.setHeader('Cache-Control', 'public, max-age=3600');
       res.json(data);
     } catch {

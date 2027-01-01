@@ -29,6 +29,8 @@ export interface WordEntry {
   word: string;
   lang: 'ar' | 'en';
   category: string;
+  /** Set for custom packs so lookup prioritizes "word + packName" */
+  packName?: string;
   difficulty: 'easy' | 'medium' | 'hard';
   /** Translations or closely-linked forbidden variants (e.g. Arabic<->English counterpart) */
   forbidden?: string[];
@@ -134,6 +136,7 @@ export interface RoundHistoryItem {
   secretWord: string;
   secretLang: 'ar' | 'en';
   secretCategory?: string;
+  secretPackName?: string;
   guessText?: string;
   outcome: RoundOutcome;
   validCluesCount: number;

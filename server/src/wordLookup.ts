@@ -66,12 +66,21 @@ async function fetchWikiSummaryByTitle(
 async function searchWikiContextual(
   lang: 'ar' | 'en',
   query: string,
-  context?: string
+  context?: string,
+  preferContext = false
 ): Promise<WikiSummaryResponse | null> {
   interface WikiSearchRes {
     query?: { search?: Array<{ title?: string }> };
   }
   const cleanCtx = (context || '').trim();
+
+  // For built-in words (preferContext = false), try the exact standalone article FIRST (e.g. "خنجر" -> خنجر, not "خنجر سعودي")
+  if (!preferContext) {
+    const direct = await fetchWikiSummaryByTitle(lang, query);
+    if (direct && direct.type !== 'disambiguation') {
+      return direct;
+    }
+  }
 
   if (cleanCtx) {
     const combined = `${query} ${cleanCtx}`;
@@ -84,14 +93,12 @@ async function searchWikiContextual(
 
     if (hits && hits.length > 0) {
       const qLower = query.toLowerCase();
-      // Prefer a contextual hit whose title actually includes the target word (e.g. "Cloud Strife" for "Cloud Final Fantasy")
       const titleMatch = hits.find((t) => t.toLowerCase().includes(qLower));
       if (titleMatch) {
         const summary = await fetchWikiSummaryByTitle(lang, titleMatch);
         if (summary && summary.type !== 'disambiguation') return summary;
       }
 
-      // Check direct word summary; if direct summary is missing or disambiguation, use the #1 contextual hit
       const direct = await fetchWikiSummaryByTitle(lang, query);
       if (direct && direct.type !== 'disambiguation') {
         return direct;
@@ -200,10 +207,14 @@ export function isAllowedWikimediaImageUrl(rawUrl: string): boolean {
   }
 }
 
-export async function lookupWord(rawQuery: string, rawContext?: string): Promise<WordLookupResult> {
+export async function lookupWord(
+  rawQuery: string,
+  rawContext?: string,
+  preferContext = false
+): Promise<WordLookupResult> {
   const query = rawQuery.trim().slice(0, 64);
   const context = (rawContext || '').trim().slice(0, 48) || undefined;
-  const cacheKey = `${query.toLowerCase()}|${(context || '').toLowerCase()}`;
+  const cacheKey = `${query.toLowerCase()}|${(context || '').toLowerCase()}|${preferContext ? '1' : '0'}`;
   const cached = lookupCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.data;
@@ -211,11 +222,11 @@ export async function lookupWord(rawQuery: string, rawContext?: string): Promise
 
   const detectedLang: 'ar' | 'en' = isArabicText(query) ? 'ar' : 'en';
   const otherLang: 'ar' | 'en' = detectedLang === 'ar' ? 'en' : 'ar';
-  const googleQuery = context ? `${query} ${context}` : query;
+  const googleQuery = context && preferContext ? `${query} ${context}` : query;
   const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(googleQuery)}`;
 
   const [wiki, dict] = await Promise.all([
-    searchWikiContextual(detectedLang, query, context),
+    searchWikiContextual(detectedLang, query, context, preferContext),
     detectedLang === 'en' ? fetchEnglishDictionary(query) : Promise.resolve({ phonetic: undefined, definitions: [] }),
   ]);
 

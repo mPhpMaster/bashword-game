@@ -916,6 +916,7 @@ export class RoomManager {
         word,
         lang: params.lang,
         category: packName,
+        packName,
         difficulty: 'medium',
       })),
     };
@@ -1529,6 +1530,7 @@ export class RoomManager {
       secretWord: round.secretWord.word,
       secretLang: round.secretWord.lang,
       secretCategory: round.secretWord.category,
+      secretPackName: round.secretWord.packName,
       guessText,
       outcome,
       validCluesCount,

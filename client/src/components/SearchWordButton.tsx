@@ -3,13 +3,13 @@ import { Locale } from '@bashword/shared';
 
 export const WORD_LOOKUP_EVENT = 'bashword:word-lookup';
 
-export function openWordLookup(word: string, context?: string) {
+export function openWordLookup(word: string, context?: string, preferContext = false) {
   const clean = word.trim();
   if (!clean) return;
   const cleanCtx = context?.trim() || undefined;
   window.dispatchEvent(
-    new CustomEvent<{ word: string; context?: string }>(WORD_LOOKUP_EVENT, {
-      detail: { word: clean, context: cleanCtx },
+    new CustomEvent<{ word: string; context?: string; preferContext?: boolean }>(WORD_LOOKUP_EVENT, {
+      detail: { word: clean, context: cleanCtx, preferContext },
     })
   );
 }
@@ -17,6 +17,7 @@ export function openWordLookup(word: string, context?: string) {
 interface SearchWordButtonProps {
   word: string;
   context?: string;
+  preferContext?: boolean;
   locale?: Locale;
   size?: 'xs' | 'sm' | 'md';
   tone?: 'on-purple' | 'on-light' | 'on-yellow';
@@ -25,6 +26,7 @@ interface SearchWordButtonProps {
 export function SearchWordButton({
   word,
   context,
+  preferContext = false,
   locale = 'en',
   size = 'sm',
   tone = 'on-light',
@@ -56,7 +58,7 @@ export function SearchWordButton({
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
-    openWordLookup(clean, context);
+    openWordLookup(clean, context, preferContext);
   };
 
   return (
