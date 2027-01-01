@@ -1026,6 +1026,10 @@ export class RoomManager {
     };
 
     // Clamp sane values
+    const validDiff = ['all', 'easy', 'medium', 'hard'] as const;
+    if (!validDiff.includes(merged.difficulty)) {
+      merged.difficulty = 'all';
+    }
     merged.totalRounds = Math.min(30, Math.max(3, Math.floor(merged.totalRounds || 10)));
     merged.maxLives = Math.min(10, Math.max(1, Math.floor(merged.maxLives || 3)));
     merged.clueTimeSec = Math.min(180, Math.max(0, Math.floor(merged.clueTimeSec ?? 45)));
@@ -1216,7 +1220,8 @@ export class RoomManager {
     const pool = buildWordPool(
       room.settings.wordPackIds,
       room.settings.language,
-      room.customPacks
+      room.customPacks,
+      room.settings.difficulty ?? 'all'
     );
     let candidates = pool.filter((w) => !room.usedWordIds.has(w.id));
     if (candidates.length === 0) {

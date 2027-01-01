@@ -629,4 +629,23 @@ describe('RoomManager State Machine & Anti-Cheat Projector', () => {
 
     mgr.destroy();
   });
+
+  it('filters secret words strictly by easy, moderate (medium), and hard levels in English and Arabic', () => {
+    const mgr = createTestManager();
+    const { room, player: host } = mgr.createRoom({ socketId: 's1', playerName: 'Host', language: 'en' });
+    const j2 = mgr.joinRoom({ roomCode: room.code, socketId: 's2', playerName: 'Guest' });
+    if (!j2.ok) throw new Error('join failed');
+
+    for (const lang of ['en', 'ar'] as const) {
+      for (const difficulty of ['easy', 'medium', 'hard'] as const) {
+        expect(mgr.returnToLobby(room.code, host.id).ok).toBe(true);
+        expect(mgr.updateSettings(room.code, host.id, { language: lang, difficulty }).ok).toBe(true);
+        expect(mgr.startGame(room.code, host.id).ok).toBe(true);
+        expect(room.currentRound!.secretWord.lang).toBe(lang);
+        expect(room.currentRound!.secretWord.difficulty).toBe(difficulty);
+      }
+    }
+
+    mgr.destroy();
+  });
 });

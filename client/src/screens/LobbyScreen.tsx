@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import {
   AllBashedBehavior,
+  DifficultyFilter,
   GameMode,
   Locale,
   PackLanguage,
@@ -410,6 +411,40 @@ export function LobbyScreen({
                     </button>
                   ))}
                 </div>
+              </div>
+            </div>
+
+            {/* Word Difficulty Level (All / Easy / Moderate / Hard) */}
+            <div>
+              <label className="block text-xs font-extrabold text-muted mb-1.5">
+                {t.wordDifficultyLabel}
+              </label>
+              <div className="grid grid-cols-4 gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: t.difficultyAll, active: 'bg-quizpurple text-white' },
+                    { id: 'easy', label: t.difficultyEasy, active: 'bg-mint text-ink' },
+                    { id: 'medium', label: t.difficultyMedium, active: 'bg-quizyellow text-ink' },
+                    { id: 'hard', label: t.difficultyHard, active: 'bg-bash text-white' },
+                  ] as Array<{ id: DifficultyFilter; label: string; active: string }>
+                ).map((lvl) => {
+                  const isActive = (room.settings.difficulty ?? 'all') === lvl.id;
+                  return (
+                    <button
+                      key={lvl.id}
+                      type="button"
+                      disabled={!isHost}
+                      onClick={() => onUpdateSettings({ difficulty: lvl.id })}
+                      className={`min-h-[40px] py-2 px-2 rounded-xl border-2 text-xs font-extrabold transition-all flex items-center justify-center text-center whitespace-nowrap ${
+                        isActive
+                          ? `${lvl.active} border-ink shadow-card-sm`
+                          : 'bg-[#F5F3FA] border-ink/25 text-ink hover:border-ink'
+                      }`}
+                    >
+                      {lvl.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

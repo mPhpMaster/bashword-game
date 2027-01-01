@@ -24,6 +24,10 @@ export type AllBashedBehavior = 'free_pass' | 'blind_guess' | 'reclue';
 
 export type FlagReason = 'BASH' | 'MERGED_WORDS' | 'MISSPELLED' | 'TRANSLATION' | 'RHYME' | 'OTHER';
 
+export type WordDifficulty = 'easy' | 'medium' | 'hard';
+
+export type DifficultyFilter = 'all' | WordDifficulty;
+
 export interface WordEntry {
   id: string;
   word: string;
@@ -31,7 +35,7 @@ export interface WordEntry {
   category: string;
   /** Set for custom packs so lookup prioritizes "word + packName" */
   packName?: string;
-  difficulty: 'easy' | 'medium' | 'hard';
+  difficulty: WordDifficulty;
   /** Translations or closely-linked forbidden variants (e.g. Arabic<->English counterpart) */
   forbidden?: string[];
 }
@@ -52,6 +56,7 @@ export interface WordPackSummary {
 
 export interface RoomSettings {
   language: PackLanguage;
+  difficulty: DifficultyFilter;
   mode: GameMode;
   totalRounds: number;
   maxLives: number; // used in endless mode
@@ -268,6 +273,7 @@ export interface WordLookupResult {
 
 export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   language: 'en',
+  difficulty: 'all',
   mode: 'classic',
   totalRounds: 10,
   maxLives: 3,

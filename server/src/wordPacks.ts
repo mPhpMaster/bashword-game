@@ -1,4 +1,5 @@
-import { WordEntry, WordPackSummary } from '@bashword/shared';
+import { DifficultyFilter, WordEntry, WordPackSummary } from '@bashword/shared';
+import { AR_HARD_EXTRA, EN_HARD_EXTRA } from './wordPacksHard.js';
 
 export interface WordPackDefinition {
   id: string;
@@ -1196,7 +1197,7 @@ export const BUILTIN_PACKS: WordPackDefinition[] = [
     descriptionAr: 'كلمات عربية متنوعة وممتعة لجميع الأعمار (حيوانات، طعام، أشياء، طبيعة، مهن)',
     descriptionEn: 'Curated everyday Arabic words across animals, food, objects, nature & professions',
     lang: 'ar',
-    words: expandPack('ar-classic', 'ar', AR_CLASSIC_RAW),
+    words: expandPack('ar-classic', 'ar', [...AR_CLASSIC_RAW, ...AR_HARD_EXTRA]),
   },
   {
     id: 'ar-culture',
@@ -1214,7 +1215,7 @@ export const BUILTIN_PACKS: WordPackDefinition[] = [
     descriptionAr: 'كلمات إنجليزية منتقاة مثالية لألعاب التخمين والتلميحات',
     descriptionEn: 'Iconic English party-game words across objects, animals, food, nature & concepts',
     lang: 'en',
-    words: expandPack('en-classic', 'en', EN_CLASSIC_RAW),
+    words: expandPack('en-classic', 'en', [...EN_CLASSIC_RAW, ...EN_HARD_EXTRA]),
   },
   {
     id: 'en-pop',
@@ -1246,7 +1247,8 @@ export function getPackSummaries(customPacks: WordPackDefinition[] = []): WordPa
 export function buildWordPool(
   selectedPackIds: string[],
   languageFilter: 'ar' | 'en' | 'mixed',
-  customPacks: WordPackDefinition[] = []
+  customPacks: WordPackDefinition[] = [],
+  difficultyFilter: DifficultyFilter = 'all'
 ): WordEntry[] {
   const all = [...BUILTIN_PACKS, ...customPacks];
   let chosen = all.filter((p) => selectedPackIds.includes(p.id));
@@ -1260,14 +1262,48 @@ export function buildWordPool(
 
   // Deduplicate across selected packs (e.g. if both classic & pop share a word)
   const seenWords = new Set<string>();
-  const pool: WordEntry[] = [];
+  const fullPool: WordEntry[] = [];
   for (const pack of chosen) {
+    const isCustomPack = pack.id.startsWith('custom-');
     for (const w of pack.words) {
+      if (difficultyFilter !== 'all' && !isCustomPack && w.difficulty !== difficultyFilter) {
+        continue;
+      }
       const k = `${w.lang}:${w.word.toLowerCase()}`;
       if (seenWords.has(k)) continue;
       seenWords.add(k);
-      pool.push(w);
+      fullPool.push(w);
     }
   }
-  return pool;
+
+  // Fallback: if chosen built-in pack(s) had 0 words for the requested difficulty, pull from all built-in packs of that language & difficulty
+  if (fullPool.length === 0 && difficultyFilter !== 'all') {
+    const langPacks =
+      languageFilter === 'mixed'
+        ? BUILTIN_PACKS
+        : BUILTIN_PACKS.filter((p) => p.lang === languageFilter);
+    for (const pack of langPacks) {
+      for (const w of pack.words) {
+        if (w.difficulty !== difficultyFilter) continue;
+        const k = `${w.lang}:${w.word.toLowerCase()}`;
+        if (seenWords.has(k)) continue;
+        seenWords.add(k);
+        fullPool.push(w);
+      }
+    }
+  }
+
+  // Final safety net if still empty
+  if (fullPool.length === 0) {
+    for (const pack of chosen) {
+      for (const w of pack.words) {
+        const k = `${w.lang}:${w.word.toLowerCase()}`;
+        if (seenWords.has(k)) continue;
+        seenWords.add(k);
+        fullPool.push(w);
+      }
+    }
+  }
+
+  return fullPool;
 }

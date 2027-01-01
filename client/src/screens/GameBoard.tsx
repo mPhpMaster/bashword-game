@@ -498,9 +498,28 @@ export function GameBoard({
                 className="bw-purple-card px-6 pb-5 pt-9 mt-5 text-center"
               >
                 <div className="bw-circle-badge absolute -top-7 left-1/2 -translate-x-1/2">?</div>
-                <div className="text-xs font-extrabold uppercase tracking-wider text-quizyellow mb-1">
-                  {t.secretWordLabel}
-                  {round.secretWord?.category ? ` • ${round.secretWord.category}` : ''}
+                <div className="text-xs font-extrabold uppercase tracking-wider text-quizyellow mb-1 flex items-center justify-center gap-1.5 flex-wrap">
+                  <span>
+                    {t.secretWordLabel}
+                    {round.secretWord?.category ? ` • ${round.secretWord.category}` : ''}
+                  </span>
+                  {round.secretWord?.difficulty && (
+                    <span
+                      className={`px-2 py-0.5 rounded-full border border-ink text-[10px] font-black normal-case ${
+                        round.secretWord.difficulty === 'easy'
+                          ? 'bg-mint text-ink'
+                          : round.secretWord.difficulty === 'hard'
+                          ? 'bg-bash text-white'
+                          : 'bg-quizyellow text-ink'
+                      }`}
+                    >
+                      {round.secretWord.difficulty === 'easy'
+                        ? t.difficultyEasy
+                        : round.secretWord.difficulty === 'hard'
+                        ? t.difficultyHard
+                        : t.difficultyMedium}
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center justify-center gap-2.5 sm:gap-3 py-0.5 flex-wrap">
                   <span className="text-3xl sm:text-5xl font-black tracking-tight text-white break-words">
