@@ -8,6 +8,7 @@ import { HomeScreen } from './screens/HomeScreen';
 import { LobbyScreen } from './screens/LobbyScreen';
 import { GameBoard } from './screens/GameBoard';
 import { RulesModal } from './components/RulesModal';
+import { WordLookupModal } from './components/WordLookupModal';
 
 export function App() {
   const [locale, setLocale] = useState<Locale>(() => {
@@ -206,6 +207,7 @@ export function App() {
       )}
 
       <RulesModal open={rulesOpen} locale={locale} onClose={() => setRulesOpen(false)} />
+      <WordLookupModal locale={locale} inDiscord={socket.discord.inDiscord} />
 
       {/* Rejoin Previous Game Prompt (shown on page refresh when session is still active) */}
       {!socket.room && socket.pendingRejoin && (

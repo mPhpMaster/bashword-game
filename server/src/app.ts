@@ -10,6 +10,7 @@ import { FlagReason, PackLanguage, REACTION_EMOJIS, ReactionEvent, RoomSettings 
 import { RoomManager } from './roomManager.js';
 import { projectRoomState } from './projector.js';
 import { getPackSummaries } from './wordPacks.js';
+import { isAllowedWikimediaImageUrl, lookupWord } from './wordLookup.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -28,6 +29,56 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
 
   app.get(['/api/packs', '/.proxy/api/packs'], (_req, res) => {
     res.json({ packs: getPackSummaries() });
+  });
+
+  // In-app word lookup (Wikipedia + Dictionary + AR/EN translation) — works seamlessly inside Discord Activity CSP!
+  app.get(['/api/lookup', '/.proxy/api/lookup'], async (req, res) => {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (!q || q.length > 64) {
+      res.status(400).json({ error: 'INVALID_QUERY' });
+      return;
+    }
+    try {
+      const data = await lookupWord(q);
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.json(data);
+    } catch {
+      res.status(500).json({ error: 'LOOKUP_FAILED' });
+    }
+  });
+
+  // Strictly whitelisted Wikimedia thumbnail proxy so images render inside Discord Activity CSP
+  app.get(['/api/lookup-image', '/.proxy/api/lookup-image'], async (req, res) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
+    if (!rawUrl || !isAllowedWikimediaImageUrl(rawUrl)) {
+      res.status(400).end();
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    try {
+      const imgRes = await fetch(rawUrl, {
+        headers: { 'User-Agent': 'BashwordGame/1.2 (https://bashword-game.vercel.app)' },
+        signal: controller.signal,
+      });
+      const ct = imgRes.headers.get('content-type') || '';
+      if (!imgRes.ok || !ct.startsWith('image/')) {
+        res.status(404).end();
+        return;
+      }
+      const buf = Buffer.from(await imgRes.arrayBuffer());
+      if (buf.length > 1024 * 1024) {
+        res.status(413).end();
+        return;
+      }
+      res.setHeader('Content-Type', ct);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.send(buf);
+    } catch {
+      res.status(502).end();
+    } finally {
+      clearTimeout(timer);
+    }
   });
 
   // Discord Activity public config (exposes ONLY a valid numeric Snowflake Client ID, NEVER a secret)

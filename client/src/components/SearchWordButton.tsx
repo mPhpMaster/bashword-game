@@ -1,6 +1,13 @@
 import { Search } from 'lucide-react';
 import { Locale } from '@bashword/shared';
-import { openExternalUrl } from '../lib/discord';
+
+export const WORD_LOOKUP_EVENT = 'bashword:word-lookup';
+
+export function openWordLookup(word: string) {
+  const clean = word.trim();
+  if (!clean) return;
+  window.dispatchEvent(new CustomEvent<{ word: string }>(WORD_LOOKUP_EVENT, { detail: { word: clean } }));
+}
 
 interface SearchWordButtonProps {
   word: string;
@@ -36,13 +43,12 @@ export function SearchWordButton({
       : 'bg-white text-ink border-2 border-ink hover:bg-quizyellow';
 
   const label =
-    locale === 'ar' ? `ابحث في قوقل عن "${clean}"` : `Search Google for "${clean}"`;
+    locale === 'ar' ? `ابحث عن معنى "${clean}"` : `Look up "${clean}"`;
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
-    const url = `https://www.google.com/search?q=${encodeURIComponent(clean)}`;
-    void openExternalUrl(url);
+    openWordLookup(clean);
   };
 
   return (
@@ -51,7 +57,7 @@ export function SearchWordButton({
       onClick={handleClick}
       title={label}
       aria-label={label}
-      className={`inline-flex items-center justify-center shrink-0 transition-transform hover:scale-110 active:scale-95 ${sizeClass} ${toneClass}`}
+      className={`inline-flex items-center justify-center shrink-0 cursor-pointer transition-transform hover:scale-110 active:scale-95 ${sizeClass} ${toneClass}`}
     >
       <Search className={iconClass} />
     </button>

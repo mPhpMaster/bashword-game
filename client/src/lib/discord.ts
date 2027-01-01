@@ -18,16 +18,20 @@ export interface DiscordSession {
 
 let activeDiscordSdk: DiscordSDK | null = null;
 
-export async function openExternalUrl(url: string): Promise<void> {
+export async function openExternalUrl(url: string): Promise<'opened' | 'blocked'> {
   if (activeDiscordSdk) {
     try {
-      await activeDiscordSdk.commands.openExternalLink({ url });
-      return;
+      const res = await activeDiscordSdk.commands.openExternalLink({ url });
+      if (res && res.opened === false) {
+        return 'blocked';
+      }
+      return 'opened';
     } catch {
-      // fallback to window.open
+      return 'blocked';
     }
   }
-  window.open(url, '_blank', 'noopener,noreferrer');
+  const win = window.open(url, '_blank', 'noopener,noreferrer');
+  return win ? 'opened' : 'blocked';
 }
 
 export function isRunningInDiscord(): boolean {

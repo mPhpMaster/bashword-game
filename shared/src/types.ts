@@ -230,6 +230,31 @@ export interface ReactionEvent {
   timestamp: number;
 }
 
+export interface WordLookupDefinition {
+  partOfSpeech?: string;
+  definition: string;
+  example?: string;
+}
+
+export interface WordLookupResult {
+  query: string;
+  detectedLang: 'ar' | 'en';
+  title: string;
+  phonetic?: string;
+  description?: string;
+  summary?: string;
+  translation?: {
+    lang: 'ar' | 'en';
+    title: string;
+    description?: string;
+    summary?: string;
+  };
+  definitions: WordLookupDefinition[];
+  imageUrl?: string;
+  wikiUrl?: string;
+  googleUrl: string;
+}
+
 export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   language: 'en',
   mode: 'classic',
