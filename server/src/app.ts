@@ -8,7 +8,7 @@ import cors from 'cors';
 import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { FlagReason, PackLanguage, REACTION_EMOJIS, ReactionEvent, RoomSettings } from '@bashword/shared';
-import { RoomManager } from './roomManager.js';
+import { DISCONNECT_DEBOUNCE_MS, DISCONNECT_GRACE_MS, RoomManager } from './roomManager.js';
 import { projectRoomState } from './projector.js';
 import { getPackSummaries } from './wordPacks.js';
 import { isAllowedWikimediaImageUrl, lookupWord } from './wordLookup.js';
@@ -167,6 +167,8 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
       methods: ['GET', 'POST'],
     },
     transports: ['websocket', 'polling'],
+    pingInterval: 10000,
+    pingTimeout: 20000,
   });
 
   if (redisStore) {
@@ -196,8 +198,9 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
     },
     true,
     1,
-    undefined,
-    redisStore
+    DISCONNECT_GRACE_MS,
+    redisStore,
+    DISCONNECT_DEBOUNCE_MS
   );
 
   io.on('connection', (socket) => {

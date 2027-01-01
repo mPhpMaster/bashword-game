@@ -11,6 +11,7 @@ export interface ServerPlayer extends Player {
   socketId: string | null;
   reconnectToken: string;
   disconnectTimerHandle?: ReturnType<typeof setTimeout> | null;
+  disconnectDebounceHandle?: ReturnType<typeof setTimeout> | null;
 }
 
 export interface RoomRecord {

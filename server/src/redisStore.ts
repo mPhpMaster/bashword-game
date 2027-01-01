@@ -14,7 +14,8 @@ const DISCORD_KEY_PREFIX = 'bw:dc:';
 const SYNC_CHANNEL = 'bw:room_sync';
 const ROOM_TTL_SEC = 2 * 60 * 60; // 2 hours
 
-export interface SerializedPlayer extends Omit<ServerPlayer, 'disconnectTimerHandle'> {}
+export interface SerializedPlayer
+  extends Omit<ServerPlayer, 'disconnectTimerHandle' | 'disconnectDebounceHandle'> {}
 
 export interface SerializedRoomRecord {
   code: string;
@@ -55,7 +56,11 @@ export function serializeRoom(room: RoomRecord): SerializedRoomRecord {
     phase: room.phase,
     settings: room.settings,
     players: room.players.map((p) => {
-      const { disconnectTimerHandle: _ignored, ...rest } = p;
+      const {
+        disconnectTimerHandle: _ignored1,
+        disconnectDebounceHandle: _ignored2,
+        ...rest
+      } = p;
       return rest;
     }),
     score: room.score,
@@ -81,7 +86,11 @@ export function deserializeRoom(data: SerializedRoomRecord): RoomRecord {
   return {
     ...data,
     version: data.version ?? 1,
-    players: data.players.map((p) => ({ ...p, disconnectTimerHandle: null })),
+    players: data.players.map((p) => ({
+      ...p,
+      disconnectTimerHandle: null,
+      disconnectDebounceHandle: null,
+    })),
     usedWordIds: new Set(Array.isArray(data.usedWordIds) ? data.usedWordIds : []),
     timerHandle: null,
     botTimers: [],

@@ -22,6 +22,7 @@ const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ROOM_TTL_MS = 30 * 60 * 1000; // 30 minutes of inactivity
 const ROUND_RESULT_TIMER_SEC = 12; // Auto-advance to next round so nobody gets stuck waiting
 export const DISCONNECT_GRACE_MS = 60 * 1000; // 60 seconds per disconnected player to reconnect
+export const DISCONNECT_DEBOUNCE_MS = 5000; // 5s silent grace before announcing disconnect (absorbs Vercel 300s WS recycles!)
 
 export interface RoomEventCallbacks {
   onRoomUpdated: (room: RoomRecord) => void;
@@ -43,6 +44,7 @@ export class RoomManager {
   private gcInterval: ReturnType<typeof setInterval> | null = null;
   private botDelayScale: number;
   private disconnectGraceMs: number;
+  private disconnectDebounceMs: number;
   private redisStore?: RedisRoomStore;
 
   constructor(
@@ -50,11 +52,13 @@ export class RoomManager {
     enableGc = true,
     botDelayScale = 1,
     disconnectGraceMs = DISCONNECT_GRACE_MS,
-    redisStore?: RedisRoomStore
+    redisStore?: RedisRoomStore,
+    disconnectDebounceMs = 0
   ) {
     this.callbacks = callbacks;
     this.botDelayScale = botDelayScale;
     this.disconnectGraceMs = disconnectGraceMs;
+    this.disconnectDebounceMs = disconnectDebounceMs;
     this.redisStore = redisStore;
 
     if (this.redisStore) {
@@ -104,13 +108,28 @@ export class RoomManager {
           clearTimeout(old.disconnectTimerHandle);
           old.disconnectTimerHandle = null;
         }
+        // If player reconnected remotely on another instance, cancel any pending silent debounce timer
+        if (old.disconnectDebounceHandle) {
+          if (p.connected && p.socketId && p.socketId !== old.socketId) {
+            clearTimeout(old.disconnectDebounceHandle);
+            old.disconnectDebounceHandle = null;
+          } else {
+            p.disconnectDebounceHandle = old.disconnectDebounceHandle;
+          }
+        }
       }
       // Clear disconnect timers for any players removed remotely
       const newIds = new Set(hydrated.players.map((p) => p.id));
       for (const old of existing.players) {
-        if (!newIds.has(old.id) && old.disconnectTimerHandle) {
-          clearTimeout(old.disconnectTimerHandle);
-          old.disconnectTimerHandle = null;
+        if (!newIds.has(old.id)) {
+          if (old.disconnectTimerHandle) {
+            clearTimeout(old.disconnectTimerHandle);
+            old.disconnectTimerHandle = null;
+          }
+          if (old.disconnectDebounceHandle) {
+            clearTimeout(old.disconnectDebounceHandle);
+            old.disconnectDebounceHandle = null;
+          }
         }
       }
     }
@@ -225,6 +244,10 @@ export class RoomManager {
     if (player.disconnectTimerHandle) {
       clearTimeout(player.disconnectTimerHandle);
       player.disconnectTimerHandle = null;
+    }
+    if (player.disconnectDebounceHandle) {
+      clearTimeout(player.disconnectDebounceHandle);
+      player.disconnectDebounceHandle = null;
     }
     player.disconnectedAt = null;
     player.reconnectDeadline = null;
@@ -683,6 +706,39 @@ export class RoomManager {
 
     const player = room.players.find((p) => p.id === binding.playerId);
     if (!player) return;
+
+    // If player already rebound to a newer socketId, ignore the stale socket's disconnect
+    if (player.socketId && player.socketId !== socketId) {
+      return;
+    }
+
+    if (this.disconnectDebounceMs > 0) {
+      // Silent grace window (absorbs Vercel 300s WS recycles & brief Wi-Fi blips with zero UI disruption!)
+      if (player.disconnectDebounceHandle) {
+        clearTimeout(player.disconnectDebounceHandle);
+      }
+      player.disconnectDebounceHandle = setTimeout(() => {
+        player.disconnectDebounceHandle = null;
+        this.finalizeDisconnect(binding.roomCode, binding.playerId, socketId);
+      }, this.disconnectDebounceMs);
+      player.disconnectDebounceHandle.unref?.();
+      return;
+    }
+
+    this.finalizeDisconnect(binding.roomCode, binding.playerId, socketId);
+  }
+
+  private finalizeDisconnect(roomCode: string, playerId: string, disconnectedSocketId: string): void {
+    const room = this.rooms.get(roomCode);
+    if (!room) return;
+
+    const player = room.players.find((p) => p.id === playerId);
+    if (!player) return;
+
+    // Player already reconnected (locally or on another Vercel instance) during the silent debounce!
+    if (player.connected && player.socketId && player.socketId !== disconnectedSocketId) {
+      return;
+    }
 
     player.connected = false;
     player.socketId = null;

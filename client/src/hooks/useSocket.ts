@@ -135,12 +135,17 @@ export function useBashwordSocket() {
     participants: [],
   });
   const discordJoinedRef = useRef(false);
+  const discordSessionRef = useRef<DiscordSession | null>(null);
   const [discordLeftRoom, setDiscordLeftRoom] = useState(false);
   const discordLeftRef = useRef(false);
 
   useEffect(() => {
     roomRef.current = room;
   }, [room]);
+
+  useEffect(() => {
+    discordSessionRef.current = discord.session;
+  }, [discord.session]);
 
   useEffect(() => {
     discordLeftRef.current = discordLeftRoom;
@@ -182,24 +187,64 @@ export function useBashwordSocket() {
     };
   }, [inDiscord]);
 
+  const joinDiscordActivityRoom = useCallback(() => {
+    const socket = socketRef.current;
+    const session = discordSessionRef.current;
+    if (!inDiscord || !socket?.connected || !session) return;
+
+    discordJoinedRef.current = true;
+    discordLeftRef.current = false;
+    setDiscordLeftRoom(false);
+    const savedLocale = localStorage.getItem('bashword_locale') === 'ar' ? 'ar' : 'en';
+
+    socket.emit(
+      'room:join_or_create_discord',
+      {
+        instanceId: session.instanceId,
+        channelId: session.channelId,
+        discordUserId: session.user.id,
+        playerName: session.user.globalName,
+        avatarUrl: session.user.avatarUrl,
+        language: savedLocale,
+      },
+      (res: { ok?: boolean; roomCode?: string; reconnectToken?: string; errorCode?: string }) => {
+        if (res?.ok && res.roomCode && res.reconnectToken) {
+          saveSession({
+            roomCode: res.roomCode,
+            playerName: session.user.globalName,
+            reconnectToken: res.reconnectToken,
+          });
+          if (!roomRef.current) {
+            sound.playPop();
+          }
+        } else {
+          discordJoinedRef.current = false;
+        }
+      }
+    );
+  }, [inDiscord]);
+
   useEffect(() => {
     const socket = io({
       path: inDiscord ? '/.proxy/socket.io' : '/socket.io',
       transports: ['websocket'],
       autoConnect: true,
       reconnection: true,
-      reconnectionAttempts: 40,
-      reconnectionDelay: 800,
-      reconnectionDelayMax: 3000,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 250,
+      reconnectionDelayMax: 1500,
     });
     socketRef.current = socket;
 
     socket.on('connect', () => {
       setConnected(true);
       if (inDiscord) {
-        // Discord Activity auto-joins unless the user explicitly left/was kicked
+        // Rebind immediately on every reconnect (including silent Vercel 300s WS recycles!)
         if (!discordLeftRef.current) {
           discordJoinedRef.current = false;
+          if (discordSessionRef.current) {
+            joinDiscordActivityRoom();
+          }
         }
         return;
       }
@@ -322,40 +367,6 @@ export function useBashwordSocket() {
       socket.disconnect();
     };
   }, [inDiscord]);
-
-  const joinDiscordActivityRoom = useCallback(() => {
-    const socket = socketRef.current;
-    if (!inDiscord || !socket?.connected || !discord.session) return;
-
-    discordJoinedRef.current = true;
-    discordLeftRef.current = false;
-    setDiscordLeftRoom(false);
-    const savedLocale = localStorage.getItem('bashword_locale') === 'ar' ? 'ar' : 'en';
-
-    socket.emit(
-      'room:join_or_create_discord',
-      {
-        instanceId: discord.session.instanceId,
-        channelId: discord.session.channelId,
-        discordUserId: discord.session.user.id,
-        playerName: discord.session.user.globalName,
-        avatarUrl: discord.session.user.avatarUrl,
-        language: savedLocale,
-      },
-      (res: { ok?: boolean; roomCode?: string; reconnectToken?: string; errorCode?: string }) => {
-        if (res?.ok && res.roomCode && res.reconnectToken) {
-          saveSession({
-            roomCode: res.roomCode,
-            playerName: discord.session!.user.globalName,
-            reconnectToken: res.reconnectToken,
-          });
-          sound.playPop();
-        } else {
-          discordJoinedRef.current = false;
-        }
-      }
-    );
-  }, [inDiscord, discord.session]);
 
   // Auto-host / auto-join the shared Discord Voice Channel room once both Socket & Discord SDK are ready
   useEffect(() => {
