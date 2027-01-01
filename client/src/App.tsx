@@ -171,6 +171,7 @@ export function App() {
             onRemovePack={socket.removeCustomPack}
             onAddBot={socket.addBot}
             onKickPlayer={socket.kickPlayer}
+            onTransferHost={socket.transferHost}
             onStartGame={socket.startGame}
             onLeaveRoom={socket.leaveRoom}
           />
@@ -189,6 +190,7 @@ export function App() {
             onNextRound={socket.nextRound}
             onEndGame={socket.endGame}
             onKickPlayer={socket.kickPlayer}
+            onTransferHost={socket.transferHost}
             onReturnToLobby={socket.returnToLobby}
             onLeaveRoom={socket.leaveRoom}
             onSendReaction={socket.sendReaction}

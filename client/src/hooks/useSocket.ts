@@ -526,6 +526,11 @@ export function useBashwordSocket() {
     [emitAsync]
   );
 
+  const transferHost = useCallback(
+    (playerId: string) => emitAsync('room:transfer_host', { playerId }),
+    [emitAsync]
+  );
+
   const startGame = useCallback(
     () => emitAsync('game:start', { recentlySeenWordIds: loadSeenWordIds() }),
     [emitAsync]
@@ -599,6 +604,7 @@ export function useBashwordSocket() {
     uploadCustomPack,
     removeCustomPack,
     kickPlayer,
+    transferHost,
     startGame,
     submitClue,
     toggleClueFlag,

@@ -52,6 +52,7 @@ interface GameBoardProps {
   onNextRound: () => Promise<{ ok: boolean }>;
   onEndGame: () => Promise<{ ok: boolean }>;
   onKickPlayer: (playerId: string) => Promise<{ ok: boolean }>;
+  onTransferHost: (playerId: string) => Promise<{ ok: boolean }>;
   onReturnToLobby: () => Promise<{ ok: boolean }>;
   onLeaveRoom: () => void;
   onSendReaction: (emoji: string) => void;
@@ -71,6 +72,7 @@ export function GameBoard({
   onNextRound,
   onEndGame,
   onKickPlayer,
+  onTransferHost,
   onReturnToLobby,
   onLeaveRoom,
   onSendReaction,
@@ -1075,14 +1077,27 @@ export function GameBoard({
                   </div>
 
                   {isHost && p.id !== room.youId && (
-                    <button
-                      type="button"
-                      onClick={() => onKickPlayer(p.id)}
-                      className="bw-btn-bash py-1 px-2.5 text-xs shrink-0"
-                    >
-                      <UserX className="w-3.5 h-3.5" />
-                      {t.kickPlayer}
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {!p.isBot && p.connected && (
+                        <button
+                          type="button"
+                          onClick={() => onTransferHost(p.id)}
+                          className="bw-btn-amber py-1 px-2.5 text-xs shrink-0"
+                          title={t.makeHost}
+                        >
+                          <Crown className="w-3.5 h-3.5" />
+                          {t.makeHost}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onKickPlayer(p.id)}
+                        className="bw-btn-bash py-1 px-2.5 text-xs shrink-0"
+                      >
+                        <UserX className="w-3.5 h-3.5" />
+                        {t.kickPlayer}
+                      </button>
+                    </div>
                   )}
                 </div>
               ))}

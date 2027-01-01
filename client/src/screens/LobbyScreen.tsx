@@ -52,6 +52,7 @@ interface LobbyScreenProps {
   onRemovePack: (packId: string) => Promise<{ ok: boolean; errorCode?: string }>;
   onAddBot: () => Promise<{ ok: boolean; errorCode?: string }>;
   onKickPlayer: (playerId: string) => Promise<{ ok: boolean }>;
+  onTransferHost: (playerId: string) => Promise<{ ok: boolean }>;
   onStartGame: () => Promise<{ ok: boolean; errorCode?: string }>;
   onLeaveRoom: () => void;
 }
@@ -68,6 +69,7 @@ export function LobbyScreen({
   onRemovePack,
   onAddBot,
   onKickPlayer,
+  onTransferHost,
   onStartGame,
   onLeaveRoom,
 }: LobbyScreenProps) {
@@ -299,14 +301,26 @@ export function LobbyScreen({
                   </div>
 
                   {isHost && p.id !== room.youId && (
-                    <button
-                      type="button"
-                      onClick={() => onKickPlayer(p.id)}
-                      className="p-2 rounded-lg text-stone-400 hover:text-bash hover:bg-red-50 transition-colors"
-                      title="Remove player"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {!p.isBot && p.connected && (
+                        <button
+                          type="button"
+                          onClick={() => onTransferHost(p.id)}
+                          className="p-2 rounded-lg text-amber-600 hover:bg-quizyellow/40 transition-colors"
+                          title={t.makeHost}
+                        >
+                          <Crown className="w-4 h-4" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onKickPlayer(p.id)}
+                        className="p-2 rounded-lg text-stone-400 hover:text-bash hover:bg-red-50 transition-colors"
+                        title={t.kickPlayer}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   )}
                 </div>
               ))}

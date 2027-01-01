@@ -770,6 +770,36 @@ export class RoomManager {
     return { ok: true };
   }
 
+  transferHost(
+    roomCode: string,
+    requesterId: string,
+    targetPlayerId: string
+  ): { ok: boolean; errorCode?: string } {
+    const room = this.getRoom(roomCode);
+    if (!room) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };
+    const requester = room.players.find((p) => p.id === requesterId);
+    if (!requester?.isHost) return { ok: false, errorCode: 'HOST_ONLY' };
+    if (requesterId === targetPlayerId) return { ok: false, errorCode: 'ALREADY_HOST' };
+
+    const target = room.players.find((p) => p.id === targetPlayerId);
+    if (!target) return { ok: false, errorCode: 'PLAYER_NOT_FOUND' };
+    if (target.isBot) return { ok: false, errorCode: 'CANNOT_TRANSFER_TO_BOT' };
+    if (!target.connected) return { ok: false, errorCode: 'PLAYER_OFFLINE' };
+
+    for (const p of room.players) p.isHost = false;
+    target.isHost = true;
+
+    this.callbacks.onToast(room, {
+      type: 'info',
+      code: 'HOST_TRANSFERRED',
+      messageAr: `نقل ${requester.name} قيادة الغرفة إلى ${target.name} 👑`,
+      messageEn: `${requester.name} transferred room host to ${target.name} 👑`,
+    });
+
+    this.emitUpdate(room);
+    return { ok: true };
+  }
+
   addBot(roomCode: string, requesterId: string): { ok: boolean; errorCode?: string; botId?: string } {
     const room = this.getRoom(roomCode);
     if (!room) return { ok: false, errorCode: 'ROOM_NOT_FOUND' };

@@ -585,6 +585,15 @@ describe('RoomManager State Machine & Anti-Cheat Projector', () => {
     expect(mgr.removeCustomPack(room.code, host.id, hostAdd.packId!).ok).toBe(true);
     expect(room.customPacks).toHaveLength(0);
 
+    // Host transfer: non-host cannot transfer, cannot transfer to bot, host can transfer to connected human
+    expect(mgr.addBot(room.code, host.id).ok).toBe(true);
+    const bot = room.players.find((p) => p.isBot)!;
+    expect(mgr.transferHost(room.code, j2.player.id, j3.player.id).errorCode).toBe('HOST_ONLY');
+    expect(mgr.transferHost(room.code, host.id, bot.id).errorCode).toBe('CANNOT_TRANSFER_TO_BOT');
+    expect(mgr.transferHost(room.code, host.id, j2.player.id).ok).toBe(true);
+    expect(host.isHost).toBe(false);
+    expect(j2.player.isHost).toBe(true);
+
     mgr.destroy();
   });
 });

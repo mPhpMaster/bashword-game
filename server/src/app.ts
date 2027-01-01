@@ -365,6 +365,12 @@ export function createBashwordServer(options: { serveStatic?: boolean } = {}) {
       ack?.(roomManager.kickPlayer(binding.roomCode, binding.playerId, payload.playerId));
     });
 
+    socket.on('room:transfer_host', (payload: { playerId: string }, ack?: (res: unknown) => void) => {
+      const binding = roomManager.getSocketBinding(socket.id);
+      if (!binding) return ack?.({ ok: false, errorCode: 'NOT_IN_ROOM' });
+      ack?.(roomManager.transferHost(binding.roomCode, binding.playerId, payload?.playerId || ''));
+    });
+
     socket.on(
       'game:start',
       (payload: { recentlySeenWordIds?: string[] } | undefined, ack?: (res: unknown) => void) => {
